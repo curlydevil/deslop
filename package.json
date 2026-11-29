@@ -1,0 +1,25 @@
+{
+  "name": "deslop",
+  "version": "0.1.0",
+  "description": "Architectural linter for TypeScript and JavaScript: deep modules, narrow interfaces.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "deslop": "build/src/cli/main.js"
+  },
+  "scripts": {
+    "build": "tsc6 -p tsconfig.json",
+    "test": "npm run build && node --test --test-reporter=spec \"build/test/**/*.test.js\"",
+    "clean": "node -e \"require('node:fs').rmSync('build',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@typescript/typescript6": "6.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7"
+  }
+}
