@@ -1,0 +1,19 @@
+// What a frontend gives the CLI: the projects found where the run starts,
+// each of which builds its own model.
+
+import type { Model } from '../model/model.js';
+
+export const LANGUAGES = ['typescript', 'javascript'] as const;
+
+export type Language = (typeof LANGUAGES)[number];
+
+export interface Project {
+  language: Language;
+  /** `frontend (typescript)`, or `. (typescript)` where the run started. */
+  describe(): string;
+  /** Its model, with paths relative to where the run started. */
+  model(): Model;
+}
+
+/** The projects below `start`, of `language` or of every language; throws `ToolError` when there are none. */
+export type Loader = (start: string, language: Language | undefined) => Project[];
