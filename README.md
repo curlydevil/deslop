@@ -137,10 +137,10 @@ once you agree, reruns to confirm, and offers the allowlist as a baseline.
 
 Install it:
 
-- **claude.ai, Cowork, Claude Code**: add **deslop** from Anthropic's plugin
-  directory.
-- **Claude Code, from GitHub**: `/plugin install deslop --marketplace curlydevil/deslop`
+- **Claude Code**: `/plugin install deslop --marketplace curlydevil/deslop`
   (this repository is also a plugin marketplace, `.claude-plugin/marketplace.json`).
+- **claude.ai and the Claude desktop app**: zip the `plugin` folder and add
+  it under **Customize > Plugins > Add > Upload plugin**.
 - **Any agent that reads skill folders** (Claude Code, Cursor, ..): copy
   `plugin/skills/deslop` to its skills directory, for example
   `~/.claude/skills/deslop` or `~/.cursor/skills/deslop`.
@@ -282,8 +282,9 @@ marketplace's `version` from `package.json`. The plugin is installed as it is
 in the repository, so its `dist/` is committed.
 
 To release: bump `version` in `package.json`, run `npm run skill`, commit,
-`git tag v<version> && git push origin main --tags`. The plugin directory
-follows `main` and picks up the new version.
+`git tag v<version> && git push origin main --tags`. Claude Code picks up
+the new version on `/plugin marketplace update deslop`; an uploaded plugin
+is uploaded again.
 
 ## License
 

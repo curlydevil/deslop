@@ -404,7 +404,18 @@ write deploy key added in a browser and deleted right after (user-approved).
   (`SKILL.md`, `references/`, `scripts/deslop.mjs`, `dist/`, committed).
   `.claude-plugin/marketplace.json` at the root makes the repo a Claude
   Code marketplace (`/plugin install deslop --marketplace
-  curlydevil/deslop`). `claude plugin validate` passes for both.
+  curlydevil/deslop`). `claude plugin validate` passes for both, and
+  installing it that way from GitHub was checked (Claude Code, isolated
+  config dir): ky's 4 findings.
+- Anthropic's plugin directory: tried and aborted by the user, nothing
+  submitted. The portal's validation refused it: an organization that
+  isn't Verified (there is no way to apply) can list only Markdown, text,
+  JSON, YAML and images, so no `.js` and no lockfile; `dist/package.json`'s
+  `bin` is refused too; and the name `deslop` clashes with "DeSlop"
+  (`sydney839/deslop-claude-plugin`). A listing would have to be a renamed
+  Markdown-only skill that downloads the tool on first use. Uploading the
+  zip to a claude.ai account (Customize > Plugins > Upload plugin) was not
+  done either.
 
 Releasing a new version: README, "Releasing".
 
@@ -634,10 +645,9 @@ Tests:
     `references/`. MIT `LICENSE` (Denys Berzoy) added; `homepage` and
     `repository` in `package.json` (SARIF's `informationUri` now says the
     repo).
-12. Plugin (Nov 30): ship the skill as a plugin, list it in Anthropic's
-    plugin directory and make the repo a Claude Code marketplace; the user
-    asked for all of it to be done for them ("do it all"), through their
-    Chrome.
+12. Plugin (Nov 30): ship the skill as a plugin and make the repo a Claude
+    Code marketplace (done, `v0.2.0`). The directory listing was aborted by
+    the user once validation refused it (see "Delivery").
 
 ## Open questions for the user
 

@@ -17,12 +17,16 @@ the finding from the tool.
 
 ## Install
 
-In claude.ai, Cowork or Claude Code, add **deslop** from Anthropic's plugin
-directory. In Claude Code you can also install it straight from GitHub:
+- **Claude Code**: install it straight from GitHub:
 
-```
-/plugin install deslop --marketplace curlydevil/deslop
-```
+  ```
+  /plugin install deslop --marketplace curlydevil/deslop
+  ```
+
+- **claude.ai and the Claude desktop app**: download this folder as a zip
+  and add it under **Customize > Plugins > Add > Upload plugin**.
+- **Other agents that read skill folders** (Cursor, ..): copy
+  `skills/deslop` to their skills directory.
 
 ## How it works
 
