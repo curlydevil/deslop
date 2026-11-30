@@ -1,0 +1,259 @@
+// The model the TypeScript frontend builds: its items, by the table of
+// spec 8.6, and its references, by 8.7.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { loadProjects } from '../../src/frontend/ts/load.js';
+import type { Model } from '../../src/model/model.js';
+import { written } from '../support/runs.js';
+
+function model(root: string): Model {
+  const projects = loadProjects(root, undefined);
+  assert.equal(projects.length, 1);
+  return projects[0]!.model();
+}
+
+/** `name kind parent [self]`, in item order. */
+function items(model: Model): string[] {
+  return model.items.map((item) => {
+    const parent = item.parent === undefined ? '-' : model.items[item.parent]!.name;
+    return `${item.name} ${item.kind} ${parent}${item.takesSelf ? ' self' : ''}`;
+  });
+}
+
+/** Lines of a file's text. */
+const text = (lines: string[]) => `${lines.join('\n')}\n`;
+
+/** `path:line holder -> item [test]`, in order. */
+function references(model: Model): string[] {
+  const name = (item: number | undefined) => (item === undefined ? '-' : model.items[item]!.name);
+  return model.references.map((r) => {
+    const path = model.files[r.file]!.path;
+    return `${path}:${r.line} ${name(r.holder)} -> ${name(r.item)}${r.test ? ' test' : ''}`;
+  });
+}
+
+const SHAPES = text([
+  'export type Row = { id: number; opts: { deep: number }; get(path: string): void };',
+  'export type Pair = { a: number } | { b: number };',
+  'export interface Task {',
+  '  id: number;',
+  '  onChange?: (value: string) => void;',
+  '  run(): void;',
+  '}',
+  'export enum Color { Red, Green = 2 }',
+  'export class Queue {',
+  '  static made = 0;',
+  '  #secret = 1;',
+  '  private items: number[] = [];',
+  '  get = <T>(path: string) => path as unknown as T;',
+  '  constructor(private readonly limit: number, plain: number) {}',
+  '  static make(): Queue { return new Queue(1, 2); }',
+  '  get head(): number { return 0; }',
+  '  set head(h: number) {}',
+  '  push(x: number): void { this.items.push(x); const local = 1; function inner() {} }',
+  '  push2(): void;',
+  '  push2(x?: number): void {}',
+  '}',
+  'export function f(t: Task): Task { return t; }',
+  'export function f2(): void;',
+  'export function f2(x?: number): void {}',
+  'export const g = () => 1;',
+  'export const h = 2, { k } = { k: 3 };',
+  'namespace NS { export const z = 1; }',
+  'export default class {}',
+]);
+
+const USE = text([
+  'import { Queue, Row, Task, f, g, h, Color } from "./lib/shapes";',
+  'import type { Pair } from "./lib/shapes";',
+  'export { Queue } from "./lib/shapes";',
+  'const q = new Queue(1, 2);',
+  'q.head = 1;',
+  'q.head += 1;',
+  'const x = q.head;',
+  'f({ id: 1, run() {} });',
+  'const { id } = f({ id: 2, run: () => {} });',
+  'const r: Row = { id: 1, opts: { deep: 2 }, get() {} };',
+  'r.opts.deep;',
+  'r["id"];',
+  'export function use(p: Pair): number { return g() + h + Color.Red; }',
+]);
+
+const RICH = { 'package.json': '{"name":"rich"}', 'src/lib/shapes.ts': SHAPES, 'src/use.ts': USE };
+
+test('declarations are items by their kind, each after what it is written for', () => {
+  const built = model(written('frontend-items', RICH));
+  assert.deepEqual(
+    built.files.map((file) => `${file.path} ${built.tree.display(file.module)} ${file.lines}`),
+    ['src/lib/shapes.ts rich::lib::shapes 28', 'src/use.ts rich::use 13'],
+  );
+  assert.equal(built.tree.node(built.tree.root()).kind, 'Package');
+  assert.deepEqual(items(built), [
+    // An alias's object type has members; a union of them does not.
+    'Row Type -',
+    'Row::id Field Row',
+    'Row::opts Field Row',
+    'Row::get Function Row self',
+    'Pair Type -',
+    'Task Type -',
+    'Task::id Field Task',
+    // A property that only has a function's type is a slot others fill.
+    'Task::onChange Field Task',
+    'Task::run Function Task self',
+    'Color Type -',
+    'Color::Red Variant Color',
+    'Color::Green Variant Color',
+    'Queue Type -',
+    'Queue::made Field Queue',
+    'Queue::#secret Field Queue',
+    'Queue::items Field Queue',
+    // A property that holds a function is a method.
+    'Queue::get Function Queue self',
+    'Queue::<constructor> Function Queue',
+    // `private readonly limit` declares a property; `plain` does not.
+    'Queue::limit Field Queue',
+    'Queue::make Function Queue',
+    'Queue::<get>head Function Queue self',
+    'Queue::<set>head Function Queue self',
+    // Nothing its body declares; its overloads are one.
+    'Queue::push Function Queue self',
+    'Queue::push2 Function Queue self',
+    'f Function -',
+    'f2 Function -',
+    'g Function -',
+    // Not `{ k }`, a namespace's, or an anonymous default class.
+    'h Constant -',
+    'q Constant -',
+    'x Constant -',
+    'r Constant -',
+    'use Function -',
+  ]);
+});
+
+test('names in code are references, except in imports, and name what they fill or call', () => {
+  const built = model(written('frontend-references', RICH));
+  assert.deepEqual(references(built), [
+    'src/lib/shapes.ts:15 Queue::make -> Queue',
+    'src/lib/shapes.ts:15 Queue::make -> Queue',
+    'src/lib/shapes.ts:15 Queue::make -> Queue::<constructor>',
+    'src/lib/shapes.ts:18 Queue::push -> Queue::items',
+    'src/lib/shapes.ts:22 f -> Task',
+    'src/lib/shapes.ts:22 f -> Task',
+    // `new Queue()` names the class and calls its constructor.
+    'src/use.ts:4 - -> Queue',
+    'src/use.ts:4 - -> Queue::<constructor>',
+    // Assigned, the setter; read, the getter.
+    'src/use.ts:5 - -> q',
+    'src/use.ts:5 - -> Queue::<set>head',
+    'src/use.ts:6 - -> q',
+    'src/use.ts:6 - -> Queue::<set>head',
+    'src/use.ts:7 - -> q',
+    'src/use.ts:7 - -> Queue::<get>head',
+    // An object literal's keys name what they fill; a destructured name what it takes.
+    'src/use.ts:8 - -> f',
+    'src/use.ts:8 - -> Task::id',
+    'src/use.ts:8 - -> Task::run',
+    'src/use.ts:9 - -> Task::id',
+    'src/use.ts:9 - -> f',
+    'src/use.ts:9 - -> Task::id',
+    'src/use.ts:9 - -> Task::run',
+    // What is inside a member of an alias's object type is that member.
+    'src/use.ts:10 - -> Row',
+    'src/use.ts:10 - -> Row::id',
+    'src/use.ts:10 - -> Row::opts',
+    'src/use.ts:10 - -> Row::opts',
+    'src/use.ts:10 - -> Row::get',
+    'src/use.ts:11 - -> r',
+    'src/use.ts:11 - -> Row::opts',
+    'src/use.ts:11 - -> Row::opts',
+    'src/use.ts:12 - -> r',
+    'src/use.ts:12 - -> Row::id',
+    'src/use.ts:13 use -> Pair',
+    'src/use.ts:13 use -> g',
+    'src/use.ts:13 use -> h',
+    'src/use.ts:13 use -> Color',
+    'src/use.ts:13 use -> Color::Red',
+  ]);
+});
+
+const RING = text([
+  'class RunQueue {',
+  '  head = 0;',
+  '  constructor(limit) {',
+  '    this.items = [];',
+  '    this.limit = limit;',
+  '    this.onDrain = () => this.items.length;',
+  '    const self = this;',
+  '    function later() { this.notAField = 1; }',
+  '  }',
+  '  push(x) {',
+  '    this.items.push(x);',
+  '    this.head = 1;',
+  '  }',
+  '}',
+  'module.exports = { RunQueue };',
+]);
+
+const POLICY = text([
+  'const { RunQueue } = require("./ring");',
+  'const ring = require("./ring").RunQueue;',
+  '/** @param {RunQueue} q */',
+  'function admit(q) {',
+  '  q.items.push(1);',
+  '  return q.head;',
+  '}',
+  'module.exports = { admit };',
+]);
+
+const RING_TEST = text([
+  'const { RunQueue } = require("../lib/ring");',
+  'new RunQueue(1).items.length;',
+]);
+
+test("JavaScript: a class's `this.x = ..` declares its field, and `require` is an import", () => {
+  const built = model(
+    written('frontend-javascript', {
+      'package.json': '{"name":"q-js"}',
+      'lib/ring.js': RING,
+      'lib/policy.js': POLICY,
+      '__tests__/ring.test.js': RING_TEST,
+    }),
+  );
+  assert.deepEqual(
+    built.files.map((file) => `${file.path} ${built.tree.display(file.module)}${file.test ? ' test' : ''}`),
+    [
+      '__tests__/ring.test.js q-js::__tests__::ring.test test',
+      'lib/policy.js q-js::lib::policy',
+      'lib/ring.js q-js::lib::ring',
+    ],
+  );
+  assert.deepEqual(items(built), [
+    'admit Function -',
+    'RunQueue Type -',
+    'RunQueue::head Field RunQueue',
+    'RunQueue::<constructor> Function RunQueue',
+    'RunQueue::items Field RunQueue',
+    'RunQueue::limit Field RunQueue',
+    'RunQueue::onDrain Function RunQueue self',
+    'RunQueue::push Function RunQueue self',
+  ]);
+  assert.deepEqual(references(built), [
+    '__tests__/ring.test.js:2 - -> RunQueue test',
+    '__tests__/ring.test.js:2 - -> RunQueue::<constructor> test',
+    '__tests__/ring.test.js:2 - -> RunQueue::items test',
+    // What is named after `require(..)` is code.
+    'lib/policy.js:2 - -> RunQueue',
+    // A JSDoc type lets the checker resolve what `q` holds.
+    'lib/policy.js:5 admit -> RunQueue::items',
+    'lib/policy.js:6 admit -> RunQueue::head',
+    'lib/policy.js:8 - -> admit',
+    'lib/ring.js:4 RunQueue::<constructor> -> RunQueue::items',
+    'lib/ring.js:5 RunQueue::<constructor> -> RunQueue::limit',
+    'lib/ring.js:6 RunQueue::onDrain -> RunQueue::items',
+    'lib/ring.js:11 RunQueue::push -> RunQueue::items',
+    'lib/ring.js:12 RunQueue::push -> RunQueue::head',
+    'lib/ring.js:15 - -> RunQueue',
+  ]);
+});

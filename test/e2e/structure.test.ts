@@ -1,0 +1,117 @@
+// The port's TypeScript and JavaScript cases that need only the structure of
+// a project: its modules, items and references (P3). Cases that also need
+// what code does with a field, or wrappers, follow in P4.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { lineCount } from '../../src/frontend/ts/modules.js';
+import { project } from '../support/fixtures.js';
+import { deslop, keys, write, written } from '../support/runs.js';
+
+const variantKeys = (family: string, variant?: string) => keys(project(family, variant));
+
+test('a TypeScript module cycle is reported as Rust reports it', () => {
+  const net = deslop(project('ts_module_cycle'));
+  assert.equal(net.code, 1);
+  assert.match(net.stdout, /^error\[module-cycle\]: 2 modules in `net` use each other in a circle\n/);
+  assert.equal(net.stderr, '');
+  const cycle = (members: string[]) => [`module-cycle ${members.map((m) => `net::${m}`).join(',')}`];
+  assert.deepEqual(variantKeys('ts_module_cycle'), cycle(['kinds', 'socket']));
+  // Through a re-export, still the two; through a relay, three.
+  assert.deepEqual(variantKeys('ts_module_cycle', 'reexported'), cycle(['kinds', 'socket']));
+  assert.deepEqual(variantKeys('ts_module_cycle', 'relayed'), cycle(['kinds', 'limits', 'socket']));
+  for (const variant of ['moved', 'for_tests']) {
+    assert.deepEqual(variantKeys('ts_module_cycle', variant), [], variant);
+  }
+});
+
+test('`import type` ties modules, and things that know each other are a tangle', () => {
+  const cycle = 'module-cycle boot::kernel::tasks,boot::kernel::timers';
+  const tasksAndTimers = 'tangle boot::kernel::tasks::Tasks,boot::kernel::timers::Timers';
+  const ring =
+    'tangle boot::ring::A,boot::ring::B,boot::ring::C,boot::ring::D,' +
+    'boot::ring::E,boot::ring::F,boot::ring::G,boot::ring::H';
+  assert.deepEqual(variantKeys('ts_tangle'), [cycle, tasksAndTimers]);
+  assert.deepEqual(variantKeys('ts_tangle', 'lifted'), ['tangle boot::kernel::Tasks,boot::kernel::timers::Timers']);
+  assert.deepEqual(variantKeys('ts_tangle', 'ring'), [cycle, tasksAndTimers, ring]);
+  for (const variant of ['merged', 'untied']) {
+    assert.deepEqual(variantKeys('ts_tangle', variant), [], variant);
+  }
+});
+
+test('small types behind a barrel are no one shallow module', () => {
+  assert.deepEqual(variantKeys('ts_small_types'), []);
+});
+
+test('CommonJS `require` ties modules as `import` does, with no tsconfig.json written', () => {
+  const root = project('js_module_cycle');
+  assert.deepEqual(keys(root), ['module-cycle net-js::lib::kinds,net-js::lib::socket']);
+  // Its tools' configuration is JavaScript too, and it is checked once.
+  assert.equal(deslop(root).stderr, '');
+  assert.ok(!existsSync(join(root, 'tsconfig.json')));
+});
+
+test('a long file and a wide directory are reported, at the most and past it', () => {
+  const layout = (found: string[]) => found.filter((key) => /^(long-file|wide-directory) /u.test(key));
+  const root = project('ts_clean', undefined, 'ts_clean-layout');
+  const file = 'src/lib/format.ts';
+  const original = readFileSync(join(root, file), 'utf8');
+  const padded = original + '\n'.repeat(2_000 - lineCount(original));
+  writeFileSync(join(root, file), padded);
+  // 2,000 lines, and 15 files: at the most, not past it.
+  for (let n = 1; n <= 15; n++) write(root, `src/many/part${n}.ts`, 'export {};\n');
+  // P4: ts_clean has nothing to report at all; until then only the layout lints are compared.
+  assert.deepEqual(layout(keys(root)), []);
+  write(root, 'src/many/part16.ts', 'export {};\n');
+  writeFileSync(join(root, file), `${padded}\n`);
+  assert.deepEqual(layout(keys(root)), ['long-file src/lib/format.ts', 'wide-directory src/many/']);
+});
+
+test('each package of a monorepo is checked on its own, its paths from where the run starts', () => {
+  const root = written('monorepo-script', {
+    'web/package.json': '{"name":"web"}',
+    'web/src/a.ts': 'import { B } from "./b";\nexport interface A { b?: B }\n',
+    'web/src/b.ts': 'import type { A } from "./a";\nexport interface B { a?: A }\n',
+    'tools/package.json': '{"name":"tools"}',
+    'tools/x.js': 'const { y } = require("./y");\nfunction x() { return y(); }\nmodule.exports = { x };\n',
+    'tools/y.js': 'const { x } = require("./x");\nfunction y() { return x(); }\nmodule.exports = { y };\n',
+  });
+  const ran = deslop(root, ['--json']);
+  assert.equal(ran.stderr, 'deslop: checking tools (javascript)\ndeslop: checking web (typescript)\n');
+  const report = JSON.parse(ran.stdout) as { diagnostics: { lint: string; key: string; file: string }[] };
+  assert.deepEqual(
+    report.diagnostics.map((d) => [d.lint, d.key, d.file]),
+    [
+      ['module-cycle', 'tools::x,tools::y', 'tools/x.js'],
+      ['module-cycle', 'web::a,web::b', 'web/src/a.ts'],
+      ['tangle', 'tools::x::x,tools::y::y', 'tools/x.js'],
+      ['tangle', 'web::a::A,web::b::B', 'web/src/a.ts'],
+    ],
+  );
+  // A scope is looked for in each project.
+  assert.deepEqual(keys(root, ['web']), ['module-cycle web::a,web::b', 'tangle web::a::A,web::b::B']);
+});
+
+test('asked for a language with none of it, the run fails', () => {
+  const ran = deslop(project('ts_small_types'), ['--language', 'javascript']);
+  assert.equal(ran.code, 2);
+  assert.match(ran.stderr, /^deslop: .+: no javascript source files below it\n$/u);
+});
+
+test('a project whose tsconfig.json leaves out every source file is an error', () => {
+  const root = written('tsconfig-excludes', {
+    'package.json': '{"name":"p"}',
+    'tsconfig.json': '{"include":["lib"]}',
+    'src/a.ts': 'export const a = 1;\n',
+  });
+  const ran = deslop(root);
+  assert.equal(ran.code, 2);
+  assert.equal(
+    ran.stderr,
+    'deslop: . (typescript): the compiler read none of its 1 source files; ' +
+      'check that its tsconfig.json includes them\n',
+  );
+});

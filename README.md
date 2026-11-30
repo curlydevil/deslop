@@ -12,7 +12,8 @@ lints, built on the TypeScript compiler API. Spec and plan: `../deslop-spec/`.
 | P0 | scaffold, port fixtures, fixture helper | done |
 | P1 | model, graph, the six lints (spec 02-04) | done |
 | P2 | output, allowlist, CLI (spec 01) | done |
-| P3-P4 | TypeScript frontend (spec 08) | next |
+| P3 | TypeScript frontend I: projects, modules, items, references (spec 08) | done |
+| P4 | TypeScript frontend II: field access, scalars, wrappers (spec 08) | next |
 | P5-P7 | parity, monorepos, skill | |
 
 ## Develop
@@ -34,8 +35,10 @@ src/lints/    module-cycle, tangle, field-leak, shallow-module, layout (spec 04)
 src/output/   text with pictures, JSON, SARIF (spec 01)
 src/allow/    the allowlist (spec 01)
 src/cli/      arguments, the run, exit codes (spec 01)
-src/frontend/ what a frontend hands the CLI (the TypeScript one lands in P3)
+src/frontend/ what a frontend hands the CLI; ts/ is the TypeScript one (spec 08)
 test/unit/    model-level cases, ported from the original's tests
+test/frontend/  detection, module names, and the items and references of sample projects
+test/e2e/     the port's TS/JS fixture cases, run in-process
 test/fixtures, test/variants   TS/JS fixtures from the port (see NOTICE)
 ```
 
@@ -52,6 +55,12 @@ Changed:
 - No Rust flags (`--target`, `--features`, ...); `--language` takes
   `typescript`, `javascript` or `auto`.
 - A scope that matches nothing: `<query>: no such package or module`.
+- Only TypeScript and JavaScript projects are looked for, so finding none says
+  `<dir>: no package.json or tsconfig.json with sources below it`; a project
+  whose `tsconfig.json` leaves out all its files says `<project>: the compiler
+  read none of its <n> source files; check that its tsconfig.json includes them`.
+- In JavaScript, a field that only a class's `this.items = []` declares is
+  seen, as TypeScript sees it (the port's scip-typescript does not).
 - Color also follows `FORCE_COLOR` (after `CARGO_TERM_COLOR`, before `NO_COLOR`).
 - SARIF's field-leak description says "field", not "struct field"; its
   `informationUri` is the manifest's `homepage`, omitted when there is none.

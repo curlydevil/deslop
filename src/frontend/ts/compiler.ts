@@ -1,0 +1,127 @@
+// The one door to the TypeScript compiler. It is loaded from Microsoft's
+// `@typescript/typescript6`, never from the project's own `typescript`: since
+// 7.0, the native compiler, that package ships no JavaScript API. Every
+// question put to the program and its checker is asked here, so moving to
+// the 7.1 API is this module's work; the other modules only read the syntax
+// tree, through `ts`.
+
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+import ts from '@typescript/typescript6';
+
+import { ToolError } from '../../tool.js';
+
+export { ts };
+
+export class Compiled {
+  private constructor(
+    private readonly program: ts.Program,
+    private readonly checker: ts.TypeChecker,
+  ) {}
+
+  /**
+   * The program of the project at `root`, an absolute path: what its own
+   * `tsconfig.json` says, or else its `files` with JavaScript allowed, as
+   * `tsc` would read them. Nothing is written, into the project or anywhere.
+   */
+  static compile(root: string, files: readonly string[], describe: string): Compiled {
+    const config = join(root, 'tsconfig.json');
+    let rootNames: readonly string[];
+    let options: ts.CompilerOptions;
+    if (existsSync(config)) {
+      const read = ts.readConfigFile(config, (path) => ts.sys.readFile(path));
+      if (read.error !== undefined) {
+        throw new ToolError(`${describe}: ${ts.flattenDiagnosticMessageText(read.error.messageText, '\n')}`);
+      }
+      const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, root, undefined, config);
+      rootNames = parsed.fileNames;
+      options = { ...parsed.options, noEmit: true };
+    } else {
+      rootNames = files;
+      options = { allowJs: true, checkJs: false, noEmit: true, jsx: ts.JsxEmit.Preserve };
+    }
+    const program = ts.createProgram({ rootNames, options });
+    return new Compiled(program, program.getTypeChecker());
+  }
+
+  /** The file at `path`, absolute, if the program read it. */
+  sourceFile(path: string): ts.SourceFile | undefined {
+    return this.program.getSourceFile(path);
+  }
+
+  /** What `name`, written in code, names: its declarations, through imports and re-exports. */
+  declarationsAt(name: ts.Node): ts.Node[] {
+    return this.declarationsOf(this.checker.getSymbolAtLocation(name));
+  }
+
+  /**
+   * What the value of the shorthand property `{ id }` names: the variable
+   * `id`, through imports.
+   */
+  shorthandValue(property: ts.ShorthandPropertyAssignment): ts.Node[] {
+    return this.declarationsOf(this.checker.getShorthandAssignmentValueSymbol(property));
+  }
+
+  /**
+   * The properties of the type that the object literal, JSX attributes or
+   * object pattern around `name` fills or takes apart, that `name` names:
+   * `asleep` of `Task` in `spawn({ id, asleep: true })`, where `spawn`
+   * takes a `Task`; `items` in `const { items } = queue`.
+   */
+  propertiesNamed(name: ts.Node): ts.Node[] {
+    const element = name.parent;
+    let type: ts.Type | undefined;
+    if (ts.isObjectLiteralElementLike(element) && ts.isObjectLiteralExpression(element.parent)) {
+      type = this.checker.getContextualType(element.parent);
+    } else if (ts.isJsxAttribute(element)) {
+      type = this.checker.getContextualType(element.parent);
+    } else if (ts.isBindingElement(element) && ts.isObjectBindingPattern(element.parent)) {
+      type = this.checker.getTypeAtLocation(element.parent);
+    }
+    const named = ts.isIdentifier(name) || ts.isPrivateIdentifier(name) || ts.isStringLiteralLike(name);
+    const key = named ? name.text : undefined;
+    if (type === undefined || key === undefined) return [];
+    const types = type.isUnion() ? type.types : [type];
+    return types.flatMap((each) => this.declarationsOf(this.checker.getPropertyOfType(each, key)));
+  }
+
+  /** The constructor that `new Store(..)` calls, if the class writes one. */
+  constructorCalled(call: ts.NewExpression): ts.Node | undefined {
+    const declaration = this.checker.getResolvedSignature(call)?.declaration;
+    return declaration !== undefined && ts.isConstructorDeclaration(declaration) ? declaration : undefined;
+  }
+
+  private declarationsOf(symbol: ts.Symbol | undefined): ts.Node[] {
+    if (symbol === undefined) return [];
+    let target = symbol;
+    if (target.flags & ts.SymbolFlags.Alias) {
+      // `import { Stream } from "./kinds"`, `const { open } = require("./kinds")`.
+      target = this.checker.getAliasedSymbol(target);
+    }
+    const out: ts.Node[] = [];
+    for (const declaration of target.declarations ?? []) {
+      // CommonJS: what `module.exports = { Stream }` exports is `Stream` itself.
+      if (ts.isShorthandPropertyAssignment(declaration) && exportsObject(declaration.parent)) {
+        out.push(...this.declarationsOf(this.checker.getShorthandAssignmentValueSymbol(declaration)));
+      } else {
+        out.push(declaration);
+      }
+    }
+    return out;
+  }
+}
+
+/** Whether `object` is what `module.exports = ..` exports. */
+function exportsObject(object: ts.ObjectLiteralExpression): boolean {
+  const assignment = object.parent;
+  if (!ts.isBinaryExpression(assignment) || assignment.right !== object) return false;
+  if (assignment.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return false;
+  const target = assignment.left;
+  return (
+    ts.isPropertyAccessExpression(target) &&
+    ts.isIdentifier(target.expression) &&
+    target.expression.text === 'module' &&
+    target.name.text === 'exports'
+  );
+}

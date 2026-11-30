@@ -25,6 +25,13 @@ export class Tree {
     return 0;
   }
 
+  /** Makes the root the package `name`, for a package at the workspace's own directory. */
+  rootIsPackage(name: string): void {
+    const root = this.node(this.root());
+    root.kind = 'Package';
+    root.name = name;
+  }
+
   /** The child of `parent` with this kind and name, made if it is new. */
   child(parent: NodeId, kind: NodeKind, name: string): NodeId {
     const key = `${parent}\u0000${kind}\u0000${name}`;
