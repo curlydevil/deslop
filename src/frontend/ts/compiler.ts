@@ -6,10 +6,11 @@
 // tree, through `ts`.
 
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 
 import ts from '@typescript/typescript6';
 
+import { withSlashes } from '../../paths.js';
 import { ToolError } from '../../tool.js';
 
 export { ts };
@@ -17,45 +18,83 @@ export { ts };
 /** What a name names, for a function's names: a type, a function, or another value. */
 export type Meaning = 'Type' | 'Function' | 'Value';
 
+/** One program of a project's, and the checker that answers for the files it owns. */
+interface Part {
+  program: ts.Program;
+  checker: ts.TypeChecker;
+}
+
 export class Compiled {
   private constructor(
-    private readonly program: ts.Program,
-    private readonly checker: ts.TypeChecker,
+    /** In the order they were made: those of referenced configs first. */
+    private readonly parts: readonly Part[],
+    /** By file: the part that answers for it, the first whose config includes it, else the first that read it. */
+    private readonly owners: ReadonlyMap<ts.SourceFile, Part>,
   ) {}
 
   /**
-   * The program of the project at `root`, an absolute path: what its own
+   * The programs of the project at `root`, an absolute path: what its own
    * `tsconfig.json` says, or else its `files` with JavaScript allowed, as
    * `tsc` would read them. Nothing is written, into the project or anywhere.
+   *
+   * A `tsconfig.json` may name others by `references`, each with options of
+   * its own, as Vite's `{"files": [], "references": [..]}` does: each config
+   * below `root` that includes any of `files` makes a program, those it
+   * references first, as scip-typescript indexes them. Programs share the
+   * files they both read, so a declaration is one node to all of them.
    */
   static compile(root: string, files: readonly string[], describe: string): Compiled {
     const config = join(root, 'tsconfig.json');
-    let rootNames: readonly string[];
-    let options: ts.CompilerOptions;
+    const configs: ts.ParsedCommandLine[] = [];
     if (existsSync(config)) {
-      const read = ts.readConfigFile(config, (path) => ts.sys.readFile(path));
-      if (read.error !== undefined) {
-        throw new ToolError(`${describe}: ${ts.flattenDiagnosticMessageText(read.error.messageText, '\n')}`);
-      }
-      const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, root, undefined, config);
-      rootNames = parsed.fileNames;
-      options = { ...parsed.options, noEmit: true };
+      const ours = new Set(files.map(normalized));
+      readConfigs(config, root, describe, new Set(), (parsed) => {
+        if (parsed.fileNames.some((file) => ours.has(normalized(file)))) configs.push(parsed);
+      });
     } else {
-      rootNames = files;
-      options = { allowJs: true, checkJs: false, noEmit: true, jsx: ts.JsxEmit.Preserve };
+      configs.push({
+        fileNames: [...files],
+        options: { allowJs: true, checkJs: false, noEmit: true, jsx: ts.JsxEmit.Preserve },
+        errors: [],
+      });
     }
-    const program = ts.createProgram({ rootNames, options });
-    return new Compiled(program, program.getTypeChecker());
+    const read = new Map<string, ts.SourceFile>();
+    const parts = configs.map((parsed): Part => {
+      const options = { ...parsed.options, noEmit: true };
+      const program = ts.createProgram({ rootNames: parsed.fileNames, options, host: sharing(options, read) });
+      return { program, checker: program.getTypeChecker() };
+    });
+    const owners = new Map<ts.SourceFile, Part>();
+    parts.forEach((part, at) => {
+      for (const file of configs[at]!.fileNames) {
+        const source = part.program.getSourceFile(file);
+        if (source !== undefined && !owners.has(source)) owners.set(source, part);
+      }
+    });
+    for (const part of parts) {
+      for (const source of part.program.getSourceFiles()) if (!owners.has(source)) owners.set(source, part);
+    }
+    return new Compiled(parts, owners);
   }
 
-  /** The file at `path`, absolute, if the program read it. */
+  /** The file at `path`, absolute, if a program read it. */
   sourceFile(path: string): ts.SourceFile | undefined {
-    return this.program.getSourceFile(path);
+    for (const part of this.parts) {
+      const source = part.program.getSourceFile(path);
+      if (source !== undefined && this.owners.get(source) === part) return source;
+    }
+    return undefined;
+  }
+
+  /** The part that answers for what is written at `node`. */
+  private partAt(node: ts.Node): Part {
+    return this.owners.get(node.getSourceFile()) ?? this.parts[0]!;
   }
 
   /** What `name`, written in code, names: its declarations, through imports and re-exports. */
   declarationsAt(name: ts.Node): ts.Node[] {
-    return this.declarationsOf(this.checker.getSymbolAtLocation(name));
+    const { checker } = this.partAt(name);
+    return this.declarationsOf(checker, checker.getSymbolAtLocation(name));
   }
 
   /**
@@ -63,7 +102,8 @@ export class Compiled {
    * `id`, through imports.
    */
   shorthandValue(property: ts.ShorthandPropertyAssignment): ts.Node[] {
-    return this.declarationsOf(this.checker.getShorthandAssignmentValueSymbol(property));
+    const { checker } = this.partAt(property);
+    return this.declarationsOf(checker, checker.getShorthandAssignmentValueSymbol(property));
   }
 
   /**
@@ -73,20 +113,21 @@ export class Compiled {
    * takes a `Task`; `items` in `const { items } = queue`.
    */
   propertiesNamed(name: ts.Node): ts.Node[] {
+    const { checker } = this.partAt(name);
     const element = name.parent;
     let type: ts.Type | undefined;
     if (ts.isObjectLiteralElementLike(element) && ts.isObjectLiteralExpression(element.parent)) {
-      type = this.checker.getContextualType(element.parent);
+      type = checker.getContextualType(element.parent);
     } else if (ts.isJsxAttribute(element)) {
-      type = this.checker.getContextualType(element.parent);
+      type = checker.getContextualType(element.parent);
     } else if (ts.isBindingElement(element) && ts.isObjectBindingPattern(element.parent)) {
-      type = this.checker.getTypeAtLocation(element.parent);
+      type = checker.getTypeAtLocation(element.parent);
     }
     const named = ts.isIdentifier(name) || ts.isPrivateIdentifier(name) || ts.isStringLiteralLike(name);
     const key = named ? name.text : undefined;
     if (type === undefined || key === undefined) return [];
     const types = type.isUnion() ? type.types : [type];
-    return types.flatMap((each) => this.declarationsOf(this.checker.getPropertyOfType(each, key)));
+    return types.flatMap((each) => this.declarationsOf(checker, checker.getPropertyOfType(each, key)));
   }
 
   /**
@@ -97,9 +138,10 @@ export class Compiled {
    * is a type, in `Promise.resolve()` a value.
    */
   meaningAt(name: ts.Node): { declaration: ts.Node; meaning: Meaning } | undefined {
-    let symbol = this.checker.getSymbolAtLocation(name);
+    const { checker } = this.partAt(name);
+    let symbol = checker.getSymbolAtLocation(name);
     if (symbol === undefined) return undefined;
-    if (symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
+    if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
     const declaration = symbol.declarations?.[0];
     if (declaration === undefined) return undefined;
     if (inTypePosition(name)) return { declaration, meaning: 'Type' };
@@ -124,45 +166,100 @@ export class Compiled {
     if (at === undefined) return false;
     if (ts.isArrowFunction(at) || ts.isFunctionExpression(at)) return true;
     if (ts.isLiteralExpression(at) || ts.isObjectLiteralExpression(at) || ts.isArrayLiteralExpression(at)) return false;
-    const type = this.checker.getTypeAtLocation(at);
+    const type = this.partAt(at).checker.getTypeAtLocation(at);
     return (type.flags & ts.TypeFlags.Any) === 0 && type.getCallSignatures().length > 0;
   }
 
   /** Whether what `name` names is declared in TypeScript's own library: `Readonly` of `Readonly<T>`, unless shadowed. */
   inLibrary(name: ts.Node): boolean {
-    let symbol = this.checker.getSymbolAtLocation(name);
-    if (symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
+    const { program, checker } = this.partAt(name);
+    let symbol = checker.getSymbolAtLocation(name);
+    if (symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
     const declarations = symbol?.declarations ?? [];
     return (
       declarations.length > 0 &&
-      declarations.every((each) => this.program.isSourceFileDefaultLibrary(each.getSourceFile()))
+      declarations.every((each) => program.isSourceFileDefaultLibrary(each.getSourceFile()))
     );
   }
 
   /** The constructor that `new Store(..)` calls, if the class writes one. */
   constructorCalled(call: ts.NewExpression): ts.Node | undefined {
-    const declaration = this.checker.getResolvedSignature(call)?.declaration;
+    const declaration = this.partAt(call).checker.getResolvedSignature(call)?.declaration;
     return declaration !== undefined && ts.isConstructorDeclaration(declaration) ? declaration : undefined;
   }
 
-  private declarationsOf(symbol: ts.Symbol | undefined): ts.Node[] {
+  private declarationsOf(checker: ts.TypeChecker, symbol: ts.Symbol | undefined): ts.Node[] {
     if (symbol === undefined) return [];
     let target = symbol;
     if (target.flags & ts.SymbolFlags.Alias) {
       // `import { Stream } from "./kinds"`, `const { open } = require("./kinds")`.
-      target = this.checker.getAliasedSymbol(target);
+      target = checker.getAliasedSymbol(target);
     }
     const out: ts.Node[] = [];
     for (const declaration of target.declarations ?? []) {
       // CommonJS: what `module.exports = { Stream }` exports is `Stream` itself.
       if (ts.isShorthandPropertyAssignment(declaration) && exportsObject(declaration.parent)) {
-        out.push(...this.declarationsOf(this.checker.getShorthandAssignmentValueSymbol(declaration)));
+        out.push(...this.declarationsOf(checker, checker.getShorthandAssignmentValueSymbol(declaration)));
       } else {
         out.push(declaration);
       }
     }
     return out;
   }
+}
+
+/**
+ * Reads the config at `path` and, before it, those it references that are
+ * below `root`; hands each to `use` once. A reference outside `root` is
+ * another project's.
+ */
+function readConfigs(
+  path: string,
+  root: string,
+  describe: string,
+  seen: Set<string>,
+  use: (parsed: ts.ParsedCommandLine) => void,
+): void {
+  if (seen.has(path)) return;
+  seen.add(path);
+  const read = ts.readConfigFile(path, (file) => ts.sys.readFile(file));
+  if (read.error !== undefined) {
+    throw new ToolError(`${describe}: ${ts.flattenDiagnosticMessageText(read.error.messageText, '\n')}`);
+  }
+  const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, dirname(path), undefined, path);
+  for (const reference of parsed.projectReferences ?? []) {
+    const referenced = ts.resolveProjectReferencePath(reference);
+    const below = relative(root, referenced);
+    if (below.startsWith('..') || isAbsolute(below) || !existsSync(referenced)) continue;
+    readConfigs(referenced, root, describe, seen, use);
+  }
+  use(parsed);
+}
+
+/**
+ * A compiler host for `options` that keeps what it parses in `read`, by
+ * path, and hands a file parsed alike to every program that asks: one
+ * declaration, one node. scip-typescript's global caches do the same.
+ */
+function sharing(options: ts.CompilerOptions, read: Map<string, ts.SourceFile>): ts.CompilerHost {
+  const host = ts.createCompilerHost(options);
+  const parse = host.getSourceFile.bind(host);
+  host.getSourceFile = (fileName, parsing, onError, fresh) => {
+    const version = typeof parsing === 'object' ? parsing.languageVersion : parsing;
+    const format = typeof parsing === 'object' ? parsing.impliedNodeFormat : undefined;
+    const key = `${normalized(fileName)}\0${version}\0${format ?? ''}`;
+    const known = fresh === true ? undefined : read.get(key);
+    if (known !== undefined) return known;
+    const source = parse(fileName, parsing, onError, fresh);
+    if (source !== undefined) read.set(key, source);
+    return source;
+  };
+  return host;
+}
+
+/** `path` as the compiler writes it: `/`-separated. */
+function normalized(path: string): string {
+  return withSlashes(path, sep);
 }
 
 /** Whether `name` is written in a type: `Row` of `rows: Row[]`, `B` of `a.B` in `implements a.B`; not in `typeof x`. */

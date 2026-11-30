@@ -334,3 +334,19 @@ test('whatever is initialized to a function is a function, written in place or n
     ['src/shell.ts:7 Shell::paste -> wrap', 'src/shell.ts:7 Shell::paste -> Shell::count'],
   );
 });
+
+test('a file two configs read is one to both: what one names in it is what the other declares', () => {
+  const built = model(
+    written('frontend-shared-configs', {
+      'package.json': '{"name":"two"}',
+      'tsconfig.json': '{"files":[],"references":[{"path":"./types.json"},{"path":"./scripts.json"}]}',
+      // The first reads `b.ts` alone: it cannot read JavaScript.
+      'types.json': '{"files":["src/b.ts"]}',
+      // The second reads `a.js`, and `b.ts` through its import.
+      'scripts.json': '{"compilerOptions":{"allowJs":true},"files":["src/a.js"]}',
+      'src/a.js': text(['import { size } from "./b";', 'export function grow(n) { return size(n) + 1; }']),
+      'src/b.ts': text(['export function size(n: number): number { return n * 2; }']),
+    }),
+  );
+  assert.deepEqual(references(built), ['src/a.js:2 grow -> size']);
+});

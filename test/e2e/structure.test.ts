@@ -118,3 +118,35 @@ test('a project whose tsconfig.json leaves out every source file is an error', (
       'check that its tsconfig.json includes them\n',
   );
 });
+
+test("a tsconfig.json's references are read, each with its own options, as Vite's templates write them", () => {
+  const root = written('references-vite', {
+    'package.json': '{"name":"app","type":"module"}',
+    // Reads no file itself: its references do.
+    'tsconfig.json': '{"files":[],"references":[{"path":"./tsconfig.app.json"},{"path":"./tsconfig.node.json"}]}',
+    'tsconfig.app.json':
+      '{"compilerOptions":{"moduleResolution":"bundler","module":"esnext","paths":{"@/*":["./src/*"]}},' +
+      '"include":["src"]}',
+    'tsconfig.node.json': '{"compilerOptions":{"moduleResolution":"bundler","module":"esnext"},"include":["vite.config.ts"]}',
+    'vite.config.ts': 'export default {};\n',
+    // Only the app's `paths` find these.
+    'src/a.ts': 'import { B } from "@/b";\nexport interface A { b?: B }\n',
+    'src/b.ts': 'import type { A } from "@/a";\nexport interface B { a?: A }\n',
+  });
+  assert.deepEqual(keys(root), ['module-cycle app::a,app::b', 'tangle app::a::A,app::b::B']);
+});
+
+test("a reference outside the project names another project's config, not read for this one", () => {
+  const root = written('references-outside', {
+    'package.json': '{"name":"web"}',
+    'tsconfig.json': '{"references":[{"path":"./shared"}],"include":["src"]}',
+    'src/a.ts': 'import { B } from "./b";\nexport interface A { b?: B }\n',
+    'src/b.ts': 'import type { A } from "./a";\nexport interface B { a?: A }\n',
+    'shared/package.json': '{"name":"shared"}',
+    'shared/tsconfig.json': '{"references":[{"path":"../"}],"include":["*.ts"]}',
+    'shared/c.ts': 'export const c = 1;\n',
+  });
+  const ran = deslop(root);
+  assert.equal(ran.stderr, 'deslop: checking . (typescript)\ndeslop: checking shared (typescript)\n');
+  assert.deepEqual(keys(root), ['module-cycle web::a,web::b', 'tangle web::a::A,web::b::B']);
+});
