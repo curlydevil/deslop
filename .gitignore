@@ -2,3 +2,4 @@ node_modules/
 build/
 *.log
 skill/dist/
+.DS_Store
