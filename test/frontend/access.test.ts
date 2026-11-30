@@ -38,7 +38,7 @@ test('what code does with a field', () => {
     ['delete q.a.b;', 'a', 'Write'],
     ['q.items.push(1);', 'items', 'Use .push'],
     ['q.items!.push(1);', 'items', 'Use .push'],
-    ['const x = q.head == 1;', 'head', 'Use'],
+    ['const x = q.head == 1;', 'head', 'Read'],
     ['f({ name: 1 });', 'name', 'Read'],
     ['`${q.items}`;', 'items', 'Read'],
     ['q["items"].push(1);', '"items"', 'Read'],
@@ -77,4 +77,41 @@ test('a value lent whole for the moment, and one kept or reached into', () => {
   ];
   for (const [code, needle, expected] of cases) assert.equal(judged(code, needle), expected, code);
   assert.equal(judged('sum(q.parts());', 'parts', true), 'Use whole');
+});
+
+test('a value only tested or compared is read; one handed on is used', () => {
+  const cases: [string, string, string][] = [
+    ['if (q.items) {}', 'items', 'Read'],
+    ['if ((q.items!)) {}', 'items', 'Read'],
+    ['while (q.items) {}', 'items', 'Read'],
+    ['do {} while (q.items);', 'items', 'Read'],
+    ['for (; q.items; ) {}', 'items', 'Read'],
+    ['const a = q.items ? 1 : 2;', 'items', 'Read'],
+    ['const b = !q.items;', 'items', 'Read'],
+    ['const c = !!q.items;', 'items', 'Read'],
+    ['const d = typeof q.items;', 'items', 'Read'],
+    ['const e = q.items === x;', 'items', 'Read'],
+    ['const f = x !== q.items;', 'items', 'Read'],
+    ['const g = q.items == null;', 'items', 'Read'],
+    ['const h = q.items != null;', 'items', 'Read'],
+    ['const i = q.items < x;', 'items', 'Read'],
+    ['const j = q.items >= x;', 'items', 'Read'],
+    ['const k = q.items instanceof Array;', 'items', 'Read'],
+    ['if (q.items && ready) {}', 'items', 'Read'],
+    ['if (ready && q.items) {}', 'items', 'Read'],
+    ['if ((q.items ?? x) || y) {}', 'items', 'Read'],
+    // Handed on: what `||`, `??` or `?:` give is the value itself.
+    ['const l = q.items || [];', 'items', 'Use'],
+    ['const m = q.items ?? [];', 'items', 'Use'],
+    ['const n = ready && q.items;', 'items', 'Use'],
+    ['const o = ready ? q.items : [];', 'items', 'Use'],
+    ['const p = x instanceof q.items;', 'items', 'Use'],
+    ['const r = -q.items;', 'items', 'Use'],
+    ['if (q.items.length) {}', 'items', 'Use .length'],
+  ];
+  for (const [code, needle, expected] of cases) assert.equal(judged(code, needle), expected, code);
+  // What a call gives, tested.
+  assert.equal(judged('if (q.getItems()) {}', 'getItems', true), 'Read');
+  assert.equal(judged('if (!q.getItems?.()) {}', 'getItems', true), 'Read');
+  assert.equal(judged('const s = q.getItems() || [];', 'getItems', true), 'Use');
 });

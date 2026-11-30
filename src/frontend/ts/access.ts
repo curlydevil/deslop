@@ -1,8 +1,9 @@
 // What code does with a field it names, or with what a call of a function
 // it names gives back (spec 8.8): it only reads it (a name in a string or
-// a template literal, an object literal's key), writes it (assigns,
-// increments, deletes or indexes it), or uses it (calls a method on it,
-// reaches into it, passes it on, keeps it in a name). Only a scalar is read
+// a template literal, an object literal's key, a value only tested or
+// compared), writes it (assigns, increments, deletes or indexes it), or uses
+// it (calls a method on it, reaches into it, passes it on, keeps it in a
+// name). Only a scalar is read
 // when it is used, or plain data lent whole for the moment, or a field
 // reached into for one that is only read: `queue.limit().most`.
 
@@ -125,7 +126,7 @@ function after(value: ts.Node): Access {
   if (ts.isBinaryExpression(parent)) {
     const operator = parent.operatorToken.kind;
     const assigns = operator >= ts.SyntaxKind.FirstAssignment && operator <= ts.SyntaxKind.LastAssignment;
-    return parent.left === at && assigns ? 'Write' : 'Use';
+    if (parent.left === at && assigns) return 'Write';
   }
   // Only `++` and `--` are written after a value.
   if (ts.isPostfixUnaryExpression(parent)) return 'Write';
@@ -133,7 +134,48 @@ function after(value: ts.Node): Access {
   if (ts.isElementAccessExpression(parent) && parent.expression === at && parent.questionDotToken === undefined) {
     return 'Write';
   }
-  return 'Use';
+  return tested(value) ? 'Read' : 'Use';
+}
+
+const COMPARISONS = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.LessThanToken,
+  ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanEqualsToken,
+]);
+
+const LOGICAL = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.QuestionQuestionToken,
+]);
+
+/**
+ * Whether `value` is only tested or compared, so nothing can change it
+ * through this code: the condition of `if`, a loop or `?:`, what `!` or
+ * `typeof` is written before, either side of a comparison, the left of
+ * `instanceof`; or either side of `&&`, `||` or `??` when what that gives is
+ * itself only tested. `q.items || []` hands the value on.
+ */
+function tested(value: ts.Node): boolean {
+  let at = value;
+  while (ts.isNonNullExpression(at.parent) || ts.isParenthesizedExpression(at.parent)) at = at.parent;
+  const parent = at.parent;
+  if (ts.isIfStatement(parent) || ts.isWhileStatement(parent) || ts.isDoStatement(parent)) {
+    return parent.expression === at;
+  }
+  if (ts.isForStatement(parent) || ts.isConditionalExpression(parent)) return parent.condition === at;
+  if (ts.isPrefixUnaryExpression(parent)) return parent.operator === ts.SyntaxKind.ExclamationToken;
+  if (ts.isTypeOfExpression(parent)) return true;
+  if (!ts.isBinaryExpression(parent)) return false;
+  const operator = parent.operatorToken.kind;
+  if (COMPARISONS.has(operator)) return true;
+  if (operator === ts.SyntaxKind.InstanceOfKeyword) return parent.left === at;
+  return LOGICAL.has(operator) && tested(parent);
 }
 
 /** The member reached into right after `value`. */

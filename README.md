@@ -94,6 +94,12 @@ Changed in what is found (the port is the reference; each a tested diff):
 - A field is lent whole only to a call or `new`, a spread, `for .. of/in` or
   the right of `in`; not to `if (..)`, `return (..)` or any other word before
   a parenthesis.
+- A field (or what a call gives) that is only tested or compared is read, as
+  a scalar is: the condition of `if`, a loop or `?:`, after `!` or `typeof`,
+  either side of `===`, `!==`, `==`, `!=`, `<`, `>`, `<=`, `>=`, the left of
+  `instanceof`, and either side of `&&`, `||`, `??` when what that gives is
+  itself tested. `q.items || []` still hands the value on. (The port reads
+  all of these as uses, so a non-scalar field tested for truth leaked.)
 - A name from outside the project is a type, a function or a value by what
   the checker says it is, not by its SCIP descriptor.
 - A directory's `index.ts` (or `.tsx`, `.js`, `.mjs`, ...) declares it, as
