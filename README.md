@@ -21,7 +21,13 @@ lints, built on the TypeScript compiler API. Spec and plan: `../deslop-spec/`.
 ```bash
 npm install
 npm test        # builds with tsc6, then runs node:test
+npm run lint    # deslop on its own source, with deslop.allow
 ```
+
+`deslop.allow` holds one entry on purpose: `shallow-module deslop::model`.
+The model is the shared vocabulary between frontends and lints (spec 02), so
+it shows nearly all of `Tree`; the original passes only because its Rust
+builder lives inside `model`, which ours keeps in `src/frontend/ts/`.
 
 Runtime dependency: `@typescript/typescript6` (Microsoft; TS 7.0 ships no JS
 compiler API). Dev dependency: `@types/node`.

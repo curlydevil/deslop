@@ -36,6 +36,10 @@ d52f54e Handoff notes for the next session (P3 onward)
 ```
 
 `npm test` = build with `tsc6`, then `node --test` over `build/test/**/*.test.js`.
+`npm run lint` = deslop on its own source with `deslop.allow` (one entry,
+`shallow-module deslop::model`, agreed with the user: the model is the shared
+vocabulary; don't move the frontend into it to hide the report). Keep it at
+exit 0: a new finding is fixed, not allowlisted, unless the user agrees.
 105 tests, all green, strict build clean. Source ~3,000 lines.
 
 | Phase | State | Gate |
@@ -129,8 +133,6 @@ ts_small_types ts_tangle js_field_leak js_module_cycle monorepo` (+ variants, MI
   `wide-directory` gets no location. Proposed: use `index.ts` (and
   `.tsx/.js/...`) as the declaring file, and `src/index.ts` as a package's
   primary file. Not yet answered: ask, or do it and note the diff.
-- Running deslop on itself reports `shallow-module deslop::model` (the
-  `Tree` API that spec 02 prescribes). Leave, allowlist, or rework: ask.
 
 ## How P3 works (what P4 builds on)
 
