@@ -18,6 +18,33 @@ export { ts };
 /** What a name names, for a function's names: a type, a function, or another value. */
 export type Meaning = 'Type' | 'Function' | 'Value';
 
+/**
+ * The files one run has parsed, by path, for every program that reads them
+ * to share: one declaration, one node, and each file parsed and bound once,
+ * however many packages of a monorepo read it through their `paths`.
+ * scip-typescript's global caches do the same.
+ */
+export class Parsed {
+  private readonly files = new Map<string, ts.SourceFile>();
+
+  /** A compiler host for `options` that parses through this cache. */
+  host(options: ts.CompilerOptions): ts.CompilerHost {
+    const host = ts.createCompilerHost(options);
+    const parse = host.getSourceFile.bind(host);
+    host.getSourceFile = (fileName, parsing, onError, fresh) => {
+      const version = typeof parsing === 'object' ? parsing.languageVersion : parsing;
+      const format = typeof parsing === 'object' ? parsing.impliedNodeFormat : undefined;
+      const key = `${normalized(fileName)}\0${version}\0${format ?? ''}`;
+      const known = fresh === true ? undefined : this.files.get(key);
+      if (known !== undefined) return known;
+      const source = parse(fileName, parsing, onError, fresh);
+      if (source !== undefined) this.files.set(key, source);
+      return source;
+    };
+    return host;
+  }
+}
+
 /** One program of a project's, and the checker that answers for the files it owns. */
 interface Part {
   program: ts.Program;
@@ -40,10 +67,10 @@ export class Compiled {
    * A `tsconfig.json` may name others by `references`, each with options of
    * its own, as Vite's `{"files": [], "references": [..]}` does: each config
    * below `root` that includes any of `files` makes a program, those it
-   * references first, as scip-typescript indexes them. Programs share the
-   * files they both read, so a declaration is one node to all of them.
+   * references first, as scip-typescript indexes them. Programs read files
+   * through `parsed`, so a declaration is one node to all of them.
    */
-  static compile(root: string, files: readonly string[], describe: string): Compiled {
+  static compile(root: string, files: readonly string[], describe: string, parsed: Parsed): Compiled {
     const config = join(root, 'tsconfig.json');
     const configs: ts.ParsedCommandLine[] = [];
     if (existsSync(config)) {
@@ -58,10 +85,9 @@ export class Compiled {
         errors: [],
       });
     }
-    const read = new Map<string, ts.SourceFile>();
-    const parts = configs.map((parsed): Part => {
-      const options = { ...parsed.options, noEmit: true };
-      const program = ts.createProgram({ rootNames: parsed.fileNames, options, host: sharing(options, read) });
+    const parts = configs.map((config): Part => {
+      const options = { ...config.options, noEmit: true };
+      const program = ts.createProgram({ rootNames: config.fileNames, options, host: parsed.host(options) });
       return { program, checker: program.getTypeChecker() };
     });
     const owners = new Map<ts.SourceFile, Part>();
@@ -237,27 +263,6 @@ function readConfigs(
     readConfigs(referenced, root, describe, seen, use);
   }
   use(parsed);
-}
-
-/**
- * A compiler host for `options` that keeps what it parses in `read`, by
- * path, and hands a file parsed alike to every program that asks: one
- * declaration, one node. scip-typescript's global caches do the same.
- */
-function sharing(options: ts.CompilerOptions, read: Map<string, ts.SourceFile>): ts.CompilerHost {
-  const host = ts.createCompilerHost(options);
-  const parse = host.getSourceFile.bind(host);
-  host.getSourceFile = (fileName, parsing, onError, fresh) => {
-    const version = typeof parsing === 'object' ? parsing.languageVersion : parsing;
-    const format = typeof parsing === 'object' ? parsing.impliedNodeFormat : undefined;
-    const key = `${normalized(fileName)}\0${version}\0${format ?? ''}`;
-    const known = fresh === true ? undefined : read.get(key);
-    if (known !== undefined) return known;
-    const source = parse(fileName, parsing, onError, fresh);
-    if (source !== undefined) read.set(key, source);
-    return source;
-  };
-  return host;
 }
 
 /** `path` as the compiler writes it: `/`-separated. */

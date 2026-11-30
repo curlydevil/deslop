@@ -3,7 +3,7 @@
 // 1 when something is, 2 when the run itself fails.
 
 import { AllowList } from '../allow/allow.js';
-import type { Loader } from '../frontend/project.js';
+import { type Loader, Unreadable } from '../frontend/project.js';
 import { check, resolveNode, sortDiagnostics } from '../lints/check.js';
 import type { Diagnostic } from '../lints/diagnostic.js';
 import { renderJson } from '../output/json.js';
@@ -52,11 +52,24 @@ export function run(words: readonly string[], environment: Environment): number 
 
 function lint(options: Options, environment: Environment): number {
   const projects = environment.load(environment.cwd, options.language);
+  // Found, not asked for: a project the compiler reads none of does not keep
+  // the others from being checked, unless none can be.
+  const skippable = options.language === undefined && projects.length > 1;
+  const skipped: Unreadable[] = [];
+  let checked = 0;
   const all: Diagnostic[] = [];
   let scoped = false;
   for (const project of projects) {
     if (projects.length > 1) environment.stderr(`${TOOL}: checking ${project.describe()}\n`);
-    const model = project.model();
+    let model;
+    try {
+      model = project.model();
+    } catch (error) {
+      if (!skippable || !(error instanceof Unreadable)) throw error;
+      skipped.push(error);
+      continue;
+    }
+    checked += 1;
     let scope: number | undefined;
     if (options.scope !== undefined) {
       scope = resolveNode(model, options.scope);
@@ -66,6 +79,8 @@ function lint(options: Options, environment: Environment): number {
     scoped = true;
     all.push(...check(model, scope));
   }
+  if (checked === 0 && skipped.length > 0) throw skipped[0]!;
+  for (const error of skipped) environment.stderr(`${TOOL}: warning: not checked: ${error.message}\n`);
   if (options.scope !== undefined && !scoped) {
     throw new ToolError(`${options.scope}: no such package or module`);
   }

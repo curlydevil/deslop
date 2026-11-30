@@ -7,11 +7,12 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Model } from '../../model/model.js';
+import { Unreadable } from '../project.js';
 import { Tree } from '../../model/tree.js';
 import { compareStrings } from '../../order.js';
 import { ToolError } from '../../tool.js';
 import { Accesses } from './access.js';
-import { Compiled } from './compiler.js';
+import { Compiled, type Parsed } from './compiler.js';
 import type { Detected } from './detect.js';
 import { familyOf } from './detect.js';
 import { collectItems, type Unit } from './items.js';
@@ -27,12 +28,12 @@ export function describe(project: Detected): string {
   return `${place === '' ? '.' : place} (${project.language})`;
 }
 
-export function buildModel(project: Detected): Model {
+export function buildModel(project: Detected, parsed: Parsed): Model {
   const name = packageName(project.root);
   // The compiler resolves links on its own: give it the paths it would.
   const root = realpathSync(project.root);
   const paths = [...project.files].sort(compareStrings);
-  const compiled = Compiled.compile(root, paths.map((path) => join(root, path)), describe(project));
+  const compiled = Compiled.compile(root, paths.map((path) => join(root, path)), describe(project), parsed);
   const tree = new Tree();
   tree.rootIsPackage(name);
   const model: Model = { tree, files: [], items: [], references: [], wrappers: new Map() };
@@ -48,7 +49,7 @@ export function buildModel(project: Detected): Model {
     model.files.push({ path: `${project.prefix}${path}`, module, test: isTestFile(path), lines });
   }
   if (units.length === 0 && paths.length > 0) {
-    throw new ToolError(
+    throw new Unreadable(
       `${describe(project)}: the compiler read none of its ${paths.length} source files; ` +
         'check that its tsconfig.json includes them',
     );

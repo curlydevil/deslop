@@ -119,6 +119,35 @@ test('a project whose tsconfig.json leaves out every source file is an error', (
   );
 });
 
+test("among others, a project its tsconfig.json leaves out is not checked: a monorepo's root", () => {
+  const files = {
+    'package.json': '{"name":"root"}',
+    // The packages' files, not the root's own scripts.
+    'tsconfig.json': '{"include":["packages"]}',
+    'scripts/build.ts': 'export const build = 1;\n',
+    'packages/web/package.json': '{"name":"web"}',
+    'packages/web/a.ts': 'import { B } from "./b";\nexport interface A { b?: B }\n',
+    'packages/web/b.ts': 'import type { A } from "./a";\nexport interface B { a?: A }\n',
+  };
+  const root = written('tsconfig-excludes-root', files);
+  const ran = deslop(root, ['--json']);
+  assert.equal(ran.code, 1);
+  assert.equal(
+    ran.stderr,
+    'deslop: checking . (typescript)\ndeslop: checking packages/web (typescript)\n' +
+      'deslop: warning: not checked: . (typescript): the compiler read none of its 1 source files; ' +
+      'check that its tsconfig.json includes them\n',
+  );
+  assert.equal(JSON.parse(ran.stdout).count, 2);
+  // Asked for by language, as when none other can be checked, it is an error.
+  assert.equal(deslop(root, ['--language', 'typescript']).code, 2);
+  write(root, 'packages/web/tsconfig.json', '{"include":["lib"]}');
+  const none = deslop(root);
+  assert.equal(none.code, 2);
+  assert.match(none.stderr, /\ndeslop: \. \(typescript\): the compiler read none of its 1 source files; [^\n]+\n$/u);
+  assert.doesNotMatch(none.stderr, /warning/u);
+});
+
 test("a tsconfig.json's references are read, each with its own options, as Vite's templates write them", () => {
   const root = written('references-vite', {
     'package.json': '{"name":"app","type":"module"}',
