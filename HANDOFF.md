@@ -29,8 +29,8 @@ instead of typographic dashes.
    `.git/index.lock` behind; remove it (after `pgrep git` shows nothing).
 3. `cd $HOME/mnt/cowork/deslop && rm -rf build && npm test && npm run lint`:
    132 tests green, `deslop: ok`. `npm run skill` builds the skill's runtime.
-4. Any change: update this file and README (status table, differences),
-   commit, and push from the Mac (`git push`; the VM has no GitHub key).
+4. Any change: update this file and README (its "Differences from
+   deslop-please" for a rule change), commit, and push from the Mac (`git push`; the VM has no GitHub key).
 
 Editing: either edit in place on the VM (`python3` read-modify-write in
 `device_bash`), or write a copy in the cloud workspace under
@@ -326,7 +326,7 @@ difference and a test:
 
 ## P7 results (Nov 30)
 
-The skill lives in `skill/` (see README, "The skill"):
+The skill lives in `skill/` (see README, "Claude skill" and "Releasing"):
 
 - `SKILL.md`: the plan's workflow (run `--json`, summarise by lint,
   explain each chosen finding with its text picture, the code at its sites,
@@ -398,9 +398,9 @@ The skill reaches Claude in two ways:
   against GitHub in a fresh cloud container: 5.5 s to clone and build,
   ky's 4 findings, SARIF's `informationUri` is the repo.
 - As a folder, for Claude Code on the Mac: a symlink of `skill/` into
-  `~/.claude/skills/deslop` after `npm run skill` (README, "The skill").
+  `~/.claude/skills/deslop` after `npm run skill` (README, "Claude skill").
 
-Releasing a new version: README, "The skill".
+Releasing a new version: README, "Releasing".
 
 ## How P3 works
 

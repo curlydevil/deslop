@@ -1,94 +1,162 @@
 # deslop
 
 Architectural linter for TypeScript and JavaScript: **deep modules, narrow
-interfaces**. A clean-room reimplementation of
-[deslop-please](https://github.com/deterministic-machines/deslop-please)'s
-lints, built on the TypeScript compiler API. Spec and plan: `../deslop-spec/`.
+interfaces**. It finds module cycles, tangles, leaking fields, shallow
+modules, wide directories and long files, so each module can be read on its
+own, through a small interface that hides a lot. It also ships as a Claude
+skill that explains each finding and proposes a fix to the design.
 
-## Status
+## Origins
 
-| Phase | What | State |
+deslop brings the lints of two projects to TypeScript and JavaScript:
+
+- [deslop-please](https://github.com/deterministic-machines/deslop-please)
+  (Deterministic Machines): the original, an architectural linter for Rust
+  workspaces. deslop keeps its six lints, their rules and thresholds, and
+  its output: messages, keys, pictures, JSON, SARIF and the allowlist.
+- [deslop-please's TypeScript/JavaScript port](https://github.com/Bor4brn/deslop-please)
+  (Bor4brn), which reads TS/JS through scip-typescript. Its TS/JS rules
+  were the starting point, and its TS/JS test cases are deslop's fixtures;
+  all of them pass.
+
+deslop is a clean-room reimplementation in TypeScript: no Rust and no SCIP.
+It reads projects with the TypeScript compiler API, through Microsoft's
+`@typescript/typescript6`, its one runtime dependency. Both projects are
+MIT-licensed; see `NOTICE`.
+
+## The lints
+
+| Lint | Flags | When |
 |---|---|---|
-| P0 | scaffold, port fixtures, fixture helper | done |
-| P1 | model, graph, the six lints (spec 02-04) | done |
-| P2 | output, allowlist, CLI (spec 01) | done |
-| P3 | TypeScript frontend I: projects, modules, items, references (spec 08) | done |
-| P4 | TypeScript frontend II: field access, scalars, wrappers (spec 08) | done |
-| P5 | review of findings on real repos (the port is not run: no Rust) | done |
-| P5b | three rule refinements from P5 (approved; see HANDOFF.md) | done |
-| P6 | monorepos, edge cases, performance | done |
-| P7 | the skill (`skill/`, `npm run skill`; see below) | done |
+| `module-cycle` | sibling modules (files, directories) that use each other in a circle | any cycle |
+| `tangle` | types, functions and constants that know each other in a circle | across modules, or more than 7 of them |
+| `field-leak` | a field written, indexed, reached into or handed out outside its type | when the type keeps its other fields to itself |
+| `shallow-module` | a directory that shows more than 7 functions and hides no more than it shows | when some list it shows is longer than 7 |
+| `wide-directory` | more than 15 source files and subdirectories in one directory | |
+| `long-file` | more than 2000 lines in one file | |
 
-## Develop
+Seven, what a reader holds in mind, is the recurring limit. The exact rules,
+how to read each report, and what fixes a finding (and what only hides it)
+are in [`skill/references/lints.md`](skill/references/lints.md).
+
+## Install
+
+Node 22 or later.
 
 ```bash
-npm install
-npm test        # builds with tsc6, then runs node:test
-npm run lint    # deslop on its own source, with deslop.allow
-npm run skill   # clean build, then the skill's runtime in skill/dist/
+git clone https://github.com/curlydevil/deslop
+cd deslop
+npm ci && npm run build
+npm link        # optional: puts `deslop` on your PATH
 ```
 
-`deslop.allow` holds one entry on purpose: `shallow-module deslop::model`.
-The model is the shared vocabulary between frontends and lints (spec 02), so
-it shows nearly all of `Tree`; the original passes only because its Rust
-builder lives inside `model`, which ours keeps in `src/frontend/ts/`.
+Without `npm link`, run `node <path-to-deslop>/build/src/cli/main.js`.
 
-Runtime dependency: `@typescript/typescript6` (Microsoft; TS 7.0 ships no JS
-compiler API). Dev dependency: `@types/node`.
+## Usage
 
-## The skill
-
-`skill/` is the Claude skill: `SKILL.md` (the workflow: run, summarise by
-lint, explain each finding with a holistic fix and a before/after diagram,
-apply only when agreed, rerun, offer a baseline), `references/lints.md` and
-`references/limits.md`, and `scripts/deslop.mjs`, the launcher it runs.
-
-`npm run skill` writes `skill/dist/` (gitignored): the compiled sources
-under `build/src/`, `NOTICE`, and a `package.json` and `package-lock.json`
-cut from the repository's (development dependencies dropped), so the
-skill's `npm ci` installs exactly the `typescript` the tests ran with
-(`@typescript/typescript6` asks for `typescript@^6`, a range).
-
-The launcher needs Node 22+ and npm. Its first run installs into
-`skill/dist/node_modules`, or, when the skill's folder is read-only or the
-install fails there, into a copy in `~/.cache/deslop-skill/<hash>`
-(`$XDG_CACHE_HOME` if set). npm's output goes to stderr, so `--json` stays
-clean. To use it with Claude Code on this machine:
-`ln -s "$PWD/skill" ~/.claude/skills/deslop`.
-
-Saved as an account skill, `SKILL.md` is all Claude gets, so it fetches the
-tool: it clones tag `v<version>` of https://github.com/curlydevil/deslop into
-`~/.cache/deslop/v<version>` and runs `npm ci && npm run skill` there (about
-ten seconds, once per machine). To release: bump `version` in
-`package.json` and the tag in `skill/SKILL.md` (two places), commit,
-`git tag v<version> && git push origin main --tags`, then save the new
-`SKILL.md` as the skill again.
-
-## Layout
+Run it in the directory of the project to check:
 
 ```
-src/model/    the model the frontends fill (spec 02)
-src/graph/    things, uses through wrappers, tangles (spec 03)
-src/lints/    module-cycle, tangle, field-leak, shallow-module, layout (spec 04)
-src/output/   text with pictures, JSON, SARIF (spec 01)
-src/allow/    the allowlist (spec 01)
-src/cli/      arguments, the run, exit codes (spec 01)
-src/frontend/ what a frontend hands the CLI; ts/ is the TypeScript one (spec 08)
-test/unit/    model-level cases, ported from the original's tests
-test/frontend/  detection, module names, items, references, field access and wrappers of sample projects
-test/e2e/     the port's TS/JS fixture cases, run in-process
-test/fixtures, test/variants   TS/JS fixtures from the port (see NOTICE)
-scripts/      review helpers (what the frontend makes of a project, import cycles); skill.mjs assembles skill/dist/
-skill/        the Claude skill: SKILL.md, references/, scripts/deslop.mjs (launcher)
+deslop [package_or_module] [--language <language>] [--allow <path>]
+       [--update-allow <path>] [--json | --sarif]
 ```
 
-## Differences from the original's output
+| Option | Does |
+|---|---|
+| `<package_or_module>` | check one package or module only, by its full name: `web`, `web::store` |
+| `--language <language>` | `typescript`, `javascript` or `auto` (the default) |
+| `--json` | findings as JSON on stdout |
+| `--sarif` | findings as SARIF 2.1.0, for code scanning |
+| `--allow <path>` | report only findings the allowlist doesn't cover |
+| `--update-allow <path>` | write every current finding to the allowlist |
 
-Kept on purpose, so reports and allow files stay comparable: lint names,
+Exit code 0 when nothing is reported, 1 with findings, 2 on an error.
+
+Every `package.json` below the directory (or `tsconfig.json` outside a
+package) is a project of its own, so a monorepo's packages are checked one
+by one. Modules are named after their paths: `src/store/index.ts` in
+package `web` is `web::store`, `src/store/table.ts` is `web::store::table`.
+
+```
+$ deslop
+error[module-cycle]: 2 modules in `net` use each other in a circle
+  --> src/kinds.ts:9:1
+  = note: members: kinds, socket
+  = note: src/kinds.ts:9:1: `kinds` uses `socket` by 1 item: BACKLOG_MOST
+  = note: src/socket.ts:5:1: `socket` uses `kinds` by 2 items: Stream, Stream::open
+    ┌─▶ kinds
+    │     ┃ kinds.ts:9   Stream::open uses BACKLOG_MOST
+    │     ▼
+    │   socket
+    │     │ socket.ts:5  listen uses Stream::{self, open}
+    └─────┘
+
+deslop: 1 error, well done!
+```
+
+The `┃` marks the cheapest tie, the one with the fewest items: usually the
+place to cut the circle.
+
+### A baseline for existing code
+
+```bash
+deslop --update-allow deslop.allow   # accept today's findings as debt
+deslop --allow deslop.allow          # in CI: only new findings fail
+```
+
+An entry for a cycle or tangle also covers a smaller circle of the same
+members, but not a bigger one. When entries cover nothing any more, the
+footer says how many are fixed; rerun `--update-allow` to tighten the file.
+
+## What it reads
+
+- Each project through its `tsconfig.json` (`include`, `paths`, `baseUrl`,
+  project `references`), else its `jsconfig.json`, else all its files with
+  JavaScript allowed.
+- `.ts .tsx .mts .cts .js .jsx .mjs .cjs` files; not `.d.ts`, generated
+  files, `node_modules`, build output (`dist`, `build`, `out`, ..), test
+  fixtures or hidden directories. Vue, Svelte and Astro components are not
+  read.
+- Test files and directories (`*.test.*`, `*.spec.*`, `__tests__/`, ..)
+  count for wide-directory and long-file only.
+- Names are resolved by the type checker, so install the project's
+  dependencies first: a value typed `any` hides what it refers to. Nothing
+  across the packages of a monorepo is checked, and dynamic access
+  (`obj[key]`, string-keyed DI) is invisible. More in
+  [`skill/references/limits.md`](skill/references/limits.md).
+- About 1 s for 5k lines, 4-5 s for a 100k-line service, 10 s for a
+  12-package, 150k-line monorepo.
+
+## Claude skill
+
+`skill/` is a Claude skill built on deslop. It runs the lints, summarises
+the findings by lint, explains each chosen one with its picture, the code at
+its sites, a fix that changes the design (never one that only quiets the
+tool) and a before/after diagram, applies a fix only once you agree, reruns
+to confirm, and offers the allowlist as a baseline.
+
+Two ways to install it:
+
+- **As an account skill** (claude.ai, the Claude desktop app): save
+  [`skill/SKILL.md`](skill/SKILL.md) as a skill. On first use per machine it
+  clones this repository's release tag into `~/.cache/deslop/v<version>` and
+  builds it there (about ten seconds; needs git, Node 22+, npm and access
+  to github.com).
+- **As a folder** (Claude Code): `npm run skill`, then
+  `ln -s "$PWD/skill" ~/.claude/skills/deslop`. Its first run installs
+  `@typescript/typescript6` from the skill's own lockfile, in place, or in
+  `~/.cache/deslop-skill/` when the folder is read-only.
+
+## Differences from deslop-please
+
+Below, "the original" is deslop-please and "the port" its TypeScript/JavaScript
+port.
+
+Kept, so reports and allow files stay comparable with the original: lint names,
 keys, messages, notes, pictures, JSON shape and key order, SARIF shape, the
 allowlist format and its matching rules, exit codes.
 
-Changed:
+Changed in output and setup:
 
 - The tool's name is `deslop`: `deslop: ok`, the allowlist header, SARIF's
   driver name, and the SARIF fingerprint `deslop/v1`.
@@ -101,16 +169,17 @@ Changed:
   read none of its <n> source files; check that its tsconfig.json includes them`
   (`jsconfig.json`, when that is what it has).
   Found among other projects (no `--language`), such a project is skipped
-  with `deslop: warning: not checked: <that message>`, as the port skips one
-  whose indexer is missing: a monorepo's root whose `tsconfig.json` names only
-  its packages' files. The port fails the whole run there.
+  with `deslop: warning: not checked: <that message>`, as the TypeScript port
+  skips one whose indexer is missing: a monorepo's root whose `tsconfig.json`
+  names only its packages' files. The port fails the whole run there.
 - In JavaScript, a field that only a class's `this.items = []` declares is
-  seen, as TypeScript sees it (the port's scip-typescript does not).
+  seen, as TypeScript sees it (the TypeScript port's scip-typescript does not).
 - A `#private` name is a name: `get items() { return this.#items }` is an
   accessor, as `get items() { return this._items }` is (the port's text read
   `#` as an operator).
 
-Changed in what is found (the port is the reference; each a tested diff):
+Changed in what is found, compared with the TypeScript port (each pinned by a
+test):
 
 - A type parameter is a type, and a parameter of a function type in a
   signature is part of that type, so a generic function can forward a call.
@@ -162,3 +231,52 @@ Changed in what is found (the port is the reference; each a tested diff):
 - Color also follows `FORCE_COLOR` (after `CARGO_TERM_COLOR`, before `NO_COLOR`).
 - SARIF's field-leak description says "field", not "struct field"; its
   `informationUri` is the manifest's `homepage`, omitted when there is none.
+
+## Development
+
+```bash
+npm ci
+npm test        # builds with tsc6, then runs node:test
+npm run lint    # deslop checks its own source, with deslop.allow
+npm run skill   # clean build, then the skill's runtime in skill/dist/
+```
+
+`deslop.allow` holds one entry on purpose: `shallow-module deslop::model`.
+The model is the vocabulary shared by the frontend and the lints, so it
+shows nearly all of `Tree`; deslop-please passes only because its Rust
+builder lives inside `model`, while deslop keeps the frontend in
+`src/frontend/ts/`.
+
+The compiler API is imported only in `src/frontend/ts/compiler.ts`. Never
+load a project's own `typescript`: TypeScript 7 ships no JavaScript API.
+
+```
+src/model/      the model the frontend fills
+src/graph/      things, uses through wrappers, tangles
+src/lints/      module-cycle, tangle, field-leak, shallow-module, layout
+src/output/     text with pictures, JSON, SARIF
+src/allow/      the allowlist
+src/cli/        arguments, the run, exit codes
+src/frontend/   what a frontend hands the CLI; ts/ is the TypeScript one
+test/unit/      model-level cases, from deslop-please's tests
+test/frontend/  detection, module names, items, references, field access, wrappers
+test/e2e/       the TypeScript port's TS/JS fixture cases, run in-process
+test/fixtures/, test/variants/   fixtures from the TypeScript port (see NOTICE)
+scripts/        skill.mjs assembles skill/dist/; inspect.mjs and
+                import-cycles.mjs show what deslop makes of a project
+skill/          the Claude skill: SKILL.md, references/, scripts/deslop.mjs
+```
+
+### Releasing
+
+`npm run skill` writes `skill/dist/` (gitignored): the compiled sources, and
+a `package.json` and lockfile cut from the repository's, so the skill
+installs exactly the `typescript` the tests ran with. To release: bump
+`version` in `package.json` and the tag in `skill/SKILL.md` (two places),
+commit, `git tag v<version> && git push origin main --tags`, then save the
+new `SKILL.md` as the skill again.
+
+## License
+
+MIT, see `LICENSE`. The test fixtures come from deslop-please and its
+TypeScript/JavaScript port, both MIT; see `NOTICE`.
