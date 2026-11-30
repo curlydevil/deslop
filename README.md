@@ -14,8 +14,9 @@ lints, built on the TypeScript compiler API. Spec and plan: `../deslop-spec/`.
 | P2 | output, allowlist, CLI (spec 01) | done |
 | P3 | TypeScript frontend I: projects, modules, items, references (spec 08) | done |
 | P4 | TypeScript frontend II: field access, scalars, wrappers (spec 08) | done |
-| P5 | review of findings on real repos (the port is not run: no Rust) | next |
-| P6-P7 | monorepos, skill | |
+| P5 | review of findings on real repos (the port is not run: no Rust) | done |
+| P6 | monorepos, edge cases, performance | next |
+| P7 | the skill | |
 
 ## Develop
 
@@ -47,6 +48,7 @@ test/unit/    model-level cases, ported from the original's tests
 test/frontend/  detection, module names, items, references, field access and wrappers of sample projects
 test/e2e/     the port's TS/JS fixture cases, run in-process
 test/fixtures, test/variants   TS/JS fixtures from the port (see NOTICE)
+scripts/      review helpers: what the frontend makes of a project, import cycles
 ```
 
 ## Differences from the original's output
@@ -71,6 +73,11 @@ Changed:
 - A `#private` name is a name: `get items() { return this.#items }` is an
   accessor, as `get items() { return this._items }` is (the port's text read
   `#` as an operator).
+- A directory's `index.ts` (or `.tsx`, `.js`, `.mjs`, ...) declares it, as
+  `mod.rs` does: wide-directory reports are located there, and
+  shallow-module ones at a package's `src/index.ts`, then a directory's
+  index file (the original knows only Rust's `lib.rs`, `mod.rs`, `main.rs`
+  and `<dir>.rs`, so TS reports had no location).
 - Color also follows `FORCE_COLOR` (after `CARGO_TERM_COLOR`, before `NO_COLOR`).
 - SARIF's field-leak description says "field", not "struct field"; its
   `informationUri` is the manifest's `homepage`, omitted when there is none.

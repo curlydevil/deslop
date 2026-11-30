@@ -87,11 +87,24 @@ export function names(model: Model, items: Iterable<ItemId>): string[] {
   return sortedNumbers(items).map((item) => withoutGenerics(model.items[item]!.name));
 }
 
-/** The first line of `module`'s primary non-test file, if it has one. */
+/**
+ * A TypeScript or JavaScript directory's own file, as `mod.rs` is a Rust
+ * directory's: `index.ts`, `index.tsx`, `index.js`, `index.mjs`, ...
+ */
+export const INDEX_FILE = /^index\.(?:[cm]?[jt]s|[jt]sx)$/;
+
+/**
+ * The first line of `module`'s primary non-test file, if it has one: a
+ * crate's `src/lib.rs` or a package's `src/index.ts`, then a directory's own
+ * file, `mod.rs` or `index.ts`.
+ */
 export function moduleLocation(model: Model, module: NodeId): Location | undefined {
   const rank = (path: string) => {
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    const index = INDEX_FILE.test(name);
     if (path === 'src/lib.rs' || path.endsWith('/src/lib.rs')) return 0;
-    if (path.endsWith('/mod.rs') || path.endsWith('src/main.rs')) return 1;
+    if (index && (path === `src/${name}` || path.endsWith(`/src/${name}`))) return 0;
+    if (path.endsWith('/mod.rs') || path.endsWith('src/main.rs') || index) return 1;
     if (path.includes('/examples/')) return 3;
     return 2;
   };

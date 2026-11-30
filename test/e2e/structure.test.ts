@@ -66,6 +66,10 @@ test('a long file and a wide directory are reported, at the most and past it', (
   write(root, 'src/many/part16.ts', 'export {};\n');
   writeFileSync(join(root, file), `${padded}\n`);
   assert.deepEqual(keys(root), ['long-file src/lib/format.ts', 'wide-directory src/many/']);
+  // Its index file declares it, as `mod.rs` does a Rust directory.
+  assert.ok(!deslop(root).stdout.includes('--> src/many/'));
+  write(root, 'src/many/index.ts', 'export {};\n');
+  assert.ok(deslop(root).stdout.includes('--> src/many/index.ts:1:1'));
 });
 
 test('each package of a monorepo is checked on its own, its paths from where the run starts', () => {

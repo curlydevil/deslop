@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { counted, grouped, listed, shortestCircle, withoutGenerics } from '../../src/lints/shared.js';
+import { counted, grouped, listed, moduleLocation, shortestCircle, withoutGenerics } from '../../src/lints/shared.js';
 import { withSlashes } from '../../src/paths.js';
+import { Sample } from '../support/sample.js';
 
 test('a name without its generic arguments', () => {
   assert.equal(withoutGenerics('<Vec<T> as From<(A, B)>>::from'), '<Vec as From>::from');
@@ -44,4 +45,16 @@ test('a path has slashes whichever separator its platform writes', () => {
   assert.equal(withSlashes('src/lint/a.ts', '\\'), 'src/lint/a.ts');
   // A Unix file's name can hold a backslash.
   assert.equal(withSlashes('src/a\\b.ts', '/'), 'src/a\\b.ts');
+});
+
+test("a module is found at its primary file: a package's src/index.ts, then a directory's index file", () => {
+  const sample = new Sample();
+  const root = sample.module('');
+  const store = sample.module('store');
+  const first = (module: number) => moduleLocation(sample.model, module)?.file;
+  sample.file(root, 'web/index.ts', 1);
+  sample.file(root, 'web/src/index.ts', 1);
+  assert.equal(first(root), 'web/src/index.ts');
+  sample.file(store, 'web/src/store/index.mjs', 1);
+  assert.equal(first(store), 'web/src/store/index.mjs');
 });

@@ -53,6 +53,19 @@ test('a wide directory is found where its modules are declared', () => {
   assert.deepEqual(location('src/store/'), { file: 'src/store/mod.rs', line: 1 });
 });
 
+test('a wide TypeScript or JavaScript directory is found at its index file', () => {
+  const [sample] = packageP();
+  const store = sample.module('store');
+  for (const name of letters(16)) sample.file(store, `src/store/${name}.ts`, 1);
+  const location = () => checkLayout(sample.model, undefined).find((d) => d.key === 'src/store/')?.location;
+  // The sample's `src/store.rs` is beside it; a file in it comes first.
+  assert.deepEqual(location(), { file: 'src/store.rs', line: 1 });
+  sample.file(store, 'src/store/index.d.ts', 1);
+  assert.deepEqual(location(), { file: 'src/store.rs', line: 1 });
+  sample.file(store, 'src/store/index.tsx', 1);
+  assert.deepEqual(location(), { file: 'src/store/index.tsx', line: 1 });
+});
+
 test('a directory holds its files whichever separator the platform writes', () => {
   for (const separator of ['/', '\\']) {
     const [sample] = packageP();

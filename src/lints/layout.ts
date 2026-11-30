@@ -10,7 +10,7 @@ import type { Model, SourceFile } from '../model/model.js';
 import type { NodeId } from '../model/tree.js';
 import { compareStrings } from '../order.js';
 import type { Diagnostic } from './diagnostic.js';
-import { inScope, listed } from './shared.js';
+import { INDEX_FILE, inScope, listed } from './shared.js';
 
 /** The most files and directories one directory holds. */
 const MOST_MEMBERS = 15;
@@ -88,11 +88,16 @@ function wideDirectory(model: Model, directory: string, members: string[]): Diag
   )
     .filter(([names]) => names.length > 0)
     .map(([names, one, many]) => `${names.length} ${names.length === 1 ? one : many}: ${listed(names)}`);
-  // The file that declares its modules: in it, or beside it.
+  // The file that declares its modules: in it (`mod.rs`, `index.ts`), or beside it.
   const beside = `${directory}.rs`;
+  const own = ['mod.rs', 'lib.rs', 'main.rs'].find((name) => members.includes(name)) ??
+    files.find((name) => INDEX_FILE.test(name));
   const declaring =
-    ['mod.rs', 'lib.rs', 'main.rs'].filter((name) => members.includes(name)).map((name) => `${inside}${name}`)[0] ??
-    (directory !== '' && model.files.some((file) => file.path === beside) ? beside : undefined);
+    own !== undefined
+      ? `${inside}${own}`
+      : directory !== '' && model.files.some((file) => file.path === beside)
+        ? beside
+        : undefined;
   return {
     lint: 'wide-directory',
     key: shown,

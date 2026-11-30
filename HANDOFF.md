@@ -1,8 +1,8 @@
 # deslop - handoff
 
 Context for the next agent. Read this first, then
-`deslop-spec/09-implementation-plan.md` (the plan; P5 is next, changed:
-see "P5 in practice").
+`deslop-spec/09-implementation-plan.md` (the plan; P6 is next; P5 was
+changed, see "P5 results").
 This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
 each session.
 
@@ -26,8 +26,8 @@ instead of typographic dashes.
    `rm -rf build` needs it. Without it, a failed git command leaves
    `.git/index.lock` behind; remove it (after `pgrep git` shows nothing).
 3. `cd $HOME/mnt/cowork/deslop && rm -rf build && npm test && npm run lint`:
-   119 tests green, `deslop: ok`.
-4. Do P5 (below). Then update this file, README's status table, and commit.
+   121 tests green, `deslop: ok`.
+4. Do P6. Then update this file, README's status table, and commit.
 
 Editing: either edit in place on the VM (`python3` read-modify-write in
 `device_bash`), or write a copy in the cloud workspace under
@@ -44,12 +44,12 @@ and `grep` the device copy after committing.
 | `deslop-spec/` | spec written from both: `README`, `01`-`08` spec, `09` plan |
 | `deslop/` | the implementation (git repo, branch `main`) |
 
-## State: P0-P4 done, P5 next
+## State: P0-P5 done, P6 next
 
 `git log --oneline` for the commits; one per phase, plus handoff updates.
 
 - `npm test` = build with `tsc6`, then `node --test` over `build/test/**/*.test.js`.
-  119 tests, all green, strict build clean. Source ~4,300 lines, tests ~2,700
+  121 tests, all green, strict build clean. Source ~4,300 lines, tests ~2,700
   (without fixtures).
 - `npm run lint` = deslop on its own source with `deslop.allow`. Keep it at
   exit 0: fix a new finding; allowlist one only if the user agrees.
@@ -61,41 +61,89 @@ and `grep` the device copy after committing.
 | P2 output, allowlist, CLI (spec 01) | done | golden pictures/JSON/SARIF/allowlist/args |
 | P3 TS frontend I: projects, Program, module tree, items, references | done | `ts_module_cycle` (5), `ts_tangle` (6), `ts_small_types`, `js_module_cycle`, layout padding |
 | P4 TS frontend II: access, scalars/data, wrappers | done | `ts_field_leak` (10), `ts_shallow` (4), `ts_clean` exit 0, both inline cases, `js_field_leak` (3), monorepo TS part |
-| **P5** real-repo review (replaces the port comparison, decision 6) | **next** | 2-3 real TS repos run; every finding classified; our bugs fixed |
-| P6 monorepos, edge cases, perf | | monorepo fixture (TS part); a timing on a big repo |
+| P5 real-repo review (replaces the port comparison, decision 6) | done | 5 repos run; every finding classified; no bugs of ours found |
+| **P6** monorepos, edge cases, perf | **next** | monorepo fixture (TS part); a timing on a big repo (first timings below) |
 | P7 skill | | runs end to end on a sample repo from a clean install |
 
 Every TS/JS expectation of the port's `tests/languages.rs` now passes by key
 (`test/e2e/structure.test.ts`, `test/e2e/fields.test.ts`). That is the
 parity gate; the port itself is not run (decision 6).
 
-## P5 in practice
+## P5 results (Nov 30)
 
-The plan's P5 was to build the port (Rust, `cargo`) and `scip-typescript`
-and diff keys with it. **Dropped (decision 6)**: the port has no prebuilt
-binaries (Bor4brn's fork has no releases; the original's binaries only check
-Rust), and Rust was only ever needed for that comparison, never for the
-product. Instead, judge the findings on real code:
+The port is not built (decision 6); instead the findings on real code were
+read one by one. Repos cloned with `git clone --depth 1` on the VM outside
+`mnt/` (`$HOME/p5`, gone with the session), run with
+`node <deslop>/build/src/cli/main.js` from each directory, no
+`node_modules` unless noted. `scripts/inspect.mjs` (stats, references at
+lines, wrappers, samples of field references) and `scripts/import-cycles.mjs`
+(a rough file-level import SCC, to look for missed cycles) are what the
+review used.
 
-1. Ask the user which repos to use; if none, pick 2-3 well-known
-   open-source TS repos of different shapes: a library, a React app, a Node
-   service (one plain-JS one is a bonus). Clone them on the VM outside
-   `mnt/` (they don't need to survive the session) with `git clone --depth 1`.
-2. `npm ci`/`npm install` in each only if its tsconfig needs types from
-   `node_modules` to resolve; deslop itself needs nothing installed there.
-3. Run `node <deslop>/build/src/cli/main.js` (text, and `--json`) in each.
-   Record the run time too (P6 wants a timing on a big repo).
-4. For each finding, read the code it points at and classify it: a real
-   finding, a false alarm (our bug, or a deliberate rule that misfires), or
-   noise. Also skim for obvious leaks or cycles it missed.
-5. Fix our bugs with a test each (a small `written()` project in
-   `test/frontend/` or `test/e2e/`). For a deliberate rule that misfires,
-   ask the user before changing it (decision 2: port parity first).
-6. Write the results here (repos and commits, counts per lint, each
-   classification) and anything intended into README's differences list.
+| Repo (commit) | Shape | Run from | Lines | Time | Findings |
+|---|---|---|---|---|---|
+| sindresorhus/ky (`3541888`) | small TS library | root | 4.9k | 0.9 s | 2 module-cycle, 1 tangle, 1 shallow |
+| ReactiveX/rxjs (`60d632c`) | TS library (v9 beta, flat `src/`) | `packages/rxjs` | 108k | 3.8 s | 5 wide-dir, 4 long-file |
+| fastify/fastify (`a319fa2`) | plain JS (CommonJS) + `.d.ts` | root | 77k | 4.2 s | 1 field-leak, 4 wide-dir, 5 long-file |
+| immich-app/immich (`c25610f`) | NestJS service | `server` | 128k | 4.8 s (14.9 s with deps) | 3 cycle, 3 tangle, 7 leak, 3 shallow, 11 wide, 3 long |
+| excalidraw/excalidraw (`a0d99e7`) | React app, monorepo (12 projects) | root | ~150k | 11.0 s | 9 cycle, 4 tangle, 15 leak, 4 shallow, 9 wide, 9 long |
 
-The diffs listed under "Where P3 and P4 may differ" are the first suspects
-when a finding looks wrong.
+103 findings, classified:
+
+- **module-cycle 14, tangle 8: all real.** Each checked against the
+  imports (`scripts/import-cycles.mjs` agrees on ky; rxjs `src/` and
+  fastify `lib/` have no import cycles, and deslop reports none). Many
+  ties are type-only (`import type`), as the original counts them.
+- **field-leak 23: 20 real by the rules** (public fields reached into,
+  `getX()` accessors handing out mutable arrays/Maps, setters such as
+  `setAuthFn`, reaching through a field into a member that is no item).
+  fastify's `ContentType::#parameters` (a `get parameters()` handing out its
+  Map) is found only because `#private` names are names (P4 diff 1): a good
+  finding. **3 misfire on deliberate rules** (port parity, so not changed;
+  see the open question):
+  - A property holding a function that is not written as one is a Field:
+    immich `watchDir = watch`, excalidraw
+    `pasteFromClipboard = withBatchedUpdates(async () => ..)`. Calling it
+    from outside is a leak. The port's `holds_function` reads only `=>` and
+    `function` after `=`, so it misfires the same way.
+  - Members of `Readonly<{ .. }>` (any type literal inside a type argument)
+    are no items, so `get().shift` reaches into a non-item: 2 of the 3 places
+    of excalidraw's `AppModifiers::held` (the third, kept in a name, is a
+    leak anyway).
+- **shallow-module 8: real by the rule** (repositories, DTO, hooks and
+  dropdown directories that show most of what they write).
+- **wide-directory 29, long-file 21: real by the rules.** 12 of the long
+  files and several wide directories are tests; the original counts test
+  code on purpose.
+
+Also seen, all port parity:
+
+- `if (q.items)`, `!q.items`, comparisons: a non-scalar field tested for
+  truth is a Use, so a leak (the port's tokens took `if (` as lending whole,
+  which only helps plain data).
+- `q.items[i]` is a Write (spec: indexing writes), so reading by index is a
+  leak.
+- Names that do not resolve vanish from wrapper bodies, as they do from
+  SCIP: without `node_modules`, `resume(n) { return this.getQueue(n).resume() }`
+  is a forwarder (immich: 86 forwarders without deps, 60 with). With deps
+  installed only two shallow counts moved; the findings were the same.
+  The skill (P7) should say so, or install deps first.
+- `new Sub()` of a class without its own constructor references the base
+  class's constructor (immich `BaseHWConfig::<constructor>` in a tangle
+  note). True to what runs; whether scip-typescript does it is unverified.
+
+Missed findings: none seen (rxjs is mostly `#private`, free functions and
+records; fastify's `lib/` is acyclic; `module.exports.x = ..` expandos and
+object-literal members, e.g. fastify's `symbols.js`, are no items, by spec).
+
+Fixed during P5: wide-directory and shallow-module locations for TS/JS
+(user's call, Nov 30): a directory's `index.ts` (any `index.{ts,tsx,js,jsx,mts,cts,mjs,cjs}`)
+is its declaring file as `mod.rs` is; a package's `src/index.ts` ranks with
+`src/lib.rs` in `moduleLocation`. In README's differences.
+
+Timings for P6: whole excalidraw monorepo 11 s (its biggest package, 96k
+lines, 3.8 s); immich server 4.8 s, 14.9 s once its 1,015 packages are
+installed (types from deps make the checker do more).
 
 ## How P3 works
 
@@ -158,7 +206,7 @@ when a finding looks wrong.
   sample projects; `access.test.ts` and `forwarders.test.ts` unit-test the
   rest.
 
-## Where P3 and P4 may differ from the port (check against real code in P5)
+## Where P3 and P4 may differ from the port (P5 looked; see "P5 results")
 
 P3:
 
@@ -246,6 +294,8 @@ Tests:
   into a temp dir. `test/support/runs.ts`: `deslop(dir, words)`,
   `keys(dir, flags)` (via `--update-allow`, as the port's tests do),
   `written(test, files)`, `write(root, path, text)`.
+- `scripts/inspect.mjs`, `scripts/import-cycles.mjs`: review helpers (see
+  "P5 results"); not built, not linted (the tsconfig includes `src`, `test`).
 - Fixtures copied from the port: `ts_clean ts_field_leak ts_module_cycle
   ts_shallow ts_small_types ts_tangle js_field_leak js_module_cycle monorepo`
   (+ variants, MIT, see NOTICE).
@@ -264,8 +314,9 @@ Tests:
 - Only public TS API: e.g. `ts.isAssignmentOperator` exists at runtime but
   not in the types; compare with `FirstAssignment..LastAssignment`.
 - Commit messages end with the two attribution lines from the system
-  reminder (Co-Authored-By / Claude-Session). Author so far:
-  `Denys <denys@localhost>` (pass it with `git -c user.name=.. -c user.email=..`).
+  reminder (Co-Authored-By / Claude-Session). Author: `Denys Berzoy
+  <dberzoy@gmail.com>`, set in the repo's own `.git/config` (all earlier
+  commits were rewritten to it on Nov 30; there is no remote).
 
 ## Dependencies
 
@@ -302,16 +353,16 @@ Tests:
 
 ## Open questions for the user
 
-- **P4's deliberate diffs** (above): asked on Nov 30, not answered yet;
-  confirm, or ask for parity on any.
-- **P5 repos**: asked whether the user has repos in mind; not answered yet.
-- **Git identity**: the VM has none; commits so far are `Denys <denys@localhost>`.
-  Ask for the real name/email and amend.
-- **wide-directory location in TS**: it looks for Rust's
-  `mod.rs`/`lib.rs`/`main.rs`/`<dir>.rs` (the port kept that), so TS reports
-  get no location (`moduleLocation` still finds a module's file, first by
-  path). Proposed: use `index.ts` (and `.tsx/.js/...`) as the declaring file,
-  and `src/index.ts` as a package's primary file. Ask, or do it and note the diff.
+- **P4's deliberate diffs** (above): the user chose "decide after P5". None
+  of them misfired in P5; the `#private` one made a good finding. Propose
+  keeping them all.
+- **Rule refinements P5 suggests** (each a diff from the port; ask before
+  doing any, decision 2): (a) a property whose initializer's type is
+  callable is a Function, not a Field (`watchDir = watch`,
+  `x = withBatchedUpdates(() => ..)`); (b) a field only tested for truth or
+  compared (`if (q.items)`, `!q.items`, `q.items === x`) is read, not used;
+  (c) members of `Readonly<{ .. }>` in an alias are the alias's fields, as
+  a direct type literal's are.
 
 ## Watch-outs
 
@@ -327,6 +378,9 @@ Tests:
   `written()` and print `model.items` / `model.references` / `model.wrappers`
   (as `test/frontend/model.test.ts` and `fields.test.ts` do); `$HOME/scratch`
   on the VM does not survive the session.
+- A process left running by `device_bash` (`nohup .. &`) dies when the
+  call returns: run long steps (an `npm install` of a big repo) in the
+  foreground with `timeout_ms` up to 180000.
 - The self-lint runs the new code on itself: a public array that another
   module indexes is a field-leak (P4 made `Items` keep its arrays behind
   methods for that reason).
