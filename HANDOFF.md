@@ -1,8 +1,9 @@
 # deslop - handoff
 
 Context for the next agent. Read this first, then
-`deslop-spec/09-implementation-plan.md` (the plan; next is P6, then P7; P5
-was changed, see "P5 results", and P5b added three rule refinements).
+`deslop-spec/09-implementation-plan.md` (the plan; next is P7, the skill; P5
+was changed, see "P5 results", P5b added three rule refinements, and P6
+left two rule questions for the user, see "Open questions").
 This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
 each session.
 
@@ -26,8 +27,8 @@ instead of typographic dashes.
    `rm -rf build` needs it. Without it, a failed git command leaves
    `.git/index.lock` behind; remove it (after `pgrep git` shows nothing).
 3. `cd $HOME/mnt/cowork/deslop && rm -rf build && npm test && npm run lint`:
-   124 tests green, `deslop: ok`.
-4. Do "Next: P6" (below). After each step, update this file, README (status
+   129 tests green, `deslop: ok`.
+4. Do "Next: P7" (below), after the open questions if the user answered them. After each step, update this file, README (status
    table, differences), and commit.
 
 Editing: either edit in place on the VM (`python3` read-modify-write in
@@ -45,12 +46,12 @@ and `grep` the device copy after committing.
 | `deslop-spec/` | spec written from both: `README`, `01`-`08` spec, `09` plan |
 | `deslop/` | the implementation (git repo, branch `main`) |
 
-## State: P0-P5b done; P6 next
+## State: P0-P6 done; P7 next
 
 `git log --oneline` for the commits; one per phase, plus handoff updates.
 
 - `npm test` = build with `tsc6`, then `node --test` over `build/test/**/*.test.js`.
-  124 tests, all green, strict build clean. Source ~4,400 lines, tests ~2,850
+  129 tests, all green, strict build clean. Source ~4,500 lines, tests ~2,950
   (without fixtures).
 - `npm run lint` = deslop on its own source with `deslop.allow`. Keep it at
   exit 0: fix a new finding; allowlist one only if the user agrees.
@@ -64,8 +65,8 @@ and `grep` the device copy after committing.
 | P4 TS frontend II: access, scalars/data, wrappers | done | `ts_field_leak` (10), `ts_shallow` (4), `ts_clean` exit 0, both inline cases, `js_field_leak` (3), monorepo TS part |
 | P5 real-repo review (replaces the port comparison, decision 6) | done | 5 repos run; every finding classified; no bugs of ours found |
 | P5b rule refinements (a)-(c), approved Nov 30 | done | each with a test; the 3 P5 misfires gone; README differences |
-| **P6** monorepos, edge cases, perf | **next** | monorepo fixture (TS part, passes since P4); a timing on a big repo (P5/P5b timings below) |
-| P7 skill | | runs end to end on a sample repo from a clean install |
+| P6 monorepos, edge cases, perf | done | monorepo fixture (TS part, since P4); timings below ("P6 results") |
+| **P7** skill | **next** | runs end to end on a sample repo from a clean install |
 
 Every TS/JS expectation of the port's `tests/languages.rs` now passes by key
 (`test/e2e/structure.test.ts`, `test/e2e/fields.test.ts`). That is the
@@ -221,28 +222,94 @@ Seen while checking (a): with `@types/react` 19 installed,
 `Context` type is a callable exotic component (as are `memo`, `lazy`,
 `forwardRef` results, which (a) meant to catch). See open questions.
 
-## Next: P6 (plan 09)
+## P6 results (Nov 30)
 
-The gate is already met: the monorepo fixture's TS part passes
-(`fields.test.ts`, since P4) and big-repo timings are recorded (P5, P5b).
-What is left is the robustness list; for each, write a `written()` project
-in `test/frontend/` (or a fixture), see what the frontend makes of it, and
-fix or record:
+Commits `76548f7`, `ed96bab`, `0d5f995`. Re-run on the five P5 repos
+(old = `78052fd`, new = `0d5f995`): same keys and same text on all five;
+the only change is excalidraw's new root warning (below).
 
-- Multiple projects (8.3): path prefixes, merged sort, per-project scope,
-  "checking .." and warning lines; `cli/run.ts` merges projects already,
-  check against the spec's wording.
-- Declaration merging (interface + interface, class + interface, function +
-  namespace), overloads ("defined more than once" for 2+ definitions),
-  `namespace` (no items inside, by spec), default exports (`export default
-  function f`, anonymous default class), `export =`, tsconfig `paths`
-  (aliases resolve through the checker), project references (each
-  referenced tsconfig is its own project? spec 8.3/8.4), JSX components
-  (references from `<Comp />` and attributes).
-- Performance: one Program per project (done); try `skipLibCheck` (does it
-  change anything for a checker that never reports diagnostics?); profile
-  excalidraw's 10 s (where it goes: `createProgram`, the reference walk,
-  `getTypeAtLocation` from (a)).
+- Multiple projects (8.3): already matched the port's `run` line for line
+  (`checking` lines, scope per project, merged sort). The port's
+  `warning: not checked` is for a missing indexer, which we have none of;
+  see the next item for the one place we now use it.
+- **Project references** (`76548f7`, port parity): a `tsconfig.json` such as
+  Vite's `{"files": [], "references": [..]}` read nothing and the run
+  failed. scip-typescript follows references (one Program per config, its
+  own options, referenced first, a global SourceFile cache: checked in its
+  sources, `npm pack @sourcegraph/scip-typescript` 0.6.2). Now
+  `Compiled.compile` does the same: each config below the project root that
+  includes any of the project's files makes a `Part` (Program + checker);
+  references outside the root are other projects and are not read. Every
+  checker question goes to `partAt(node)`, the part that owns the node's
+  file (the first whose config includes it, else the first that read it).
+  Node identity across parts holds because they parse through one cache.
+- **Parse once per run** (`0d5f995`): the cache is `Parsed`, made once per
+  `loadProjects` call and shared by every project, as scip-typescript's
+  cache spans the run. Every excalidraw package's `paths` reach the whole
+  monorepo (546 files read for a 55-file package), so each re-parsed it.
+  Keyed by path + language version + implied module format; the first
+  program to bind a file binds it for all (scip-typescript does the same).
+- **A project its tsconfig leaves out** (`0d5f995`): following references, a
+  config that includes none of the project's files makes no program, so
+  excalidraw's root (`include: ["packages", "excalidraw-app"]`, none of its
+  21 scripts) read nothing and failed the run. It used to build a Program of
+  the whole monorepo and keep the few scripts that imports reached (no
+  findings in them). Now `Unreadable` (`frontend/project.ts`, a
+  `ToolError`) is thrown by `buildModel`; `cli/run.ts` skips it with
+  `warning: not checked: ..` when there are several projects and no
+  `--language`, and rethrows the first when none was checked. README
+  difference (the port fails the run).
+- Edge cases, pinned in `test/frontend/model.test.ts` ("merged declarations,
+  ..."), all as the spec says: merges in one file are one item; a
+  namespace's members and another file's `declare module` additions are no
+  items; overloads are one item, each declaration a holder, no body for
+  wrappers (port parity, checked in `from_scip/mod.rs`); `import = require`
+  is an import of what `export =` exports; `paths` and `baseUrl` resolve
+  (TS 6 deprecates `baseUrl` but still resolves through it); a JSX tag names
+  its component, its attributes the props they fill. **Anonymous default
+  exports make no item** (scip-typescript gives them no descriptor: port
+  parity), see open question 2.
+- `jsconfig.json` is not read (port parity: only `tsconfig.json`, else the
+  generated one); see open question 3.
+- Performance (this VM, two runs each, so slower than P5's numbers):
+  excalidraw 15.4 s -> 10.4 s, peak RSS 1.2 GB -> 0.8 GB; ky, rxjs,
+  fastify, immich unchanged (single projects). Where `packages/excalidraw`'s
+  6.5 s go (`--cpu-prof`): compile 1.2 s (parse 0.66, bind 0.36),
+  `collectItems` 0.9 s (nearly all `holdsFunction`'s type queries, P5b (a);
+  they warm the checker for later), the reference walk 3.6 s
+  (`declarationsAt` 2.1, `propertiesNamed` 1.3: the checker resolving
+  property accesses and inferring calls), wrappers 0.4 s.
+  - `skipLibCheck`: no effect, measured (it only gates diagnostics on
+    `.d.ts` files, which we never ask for). Not set.
+  - Skipping names whose text is no item's name nor an import's: 28% of
+    names skipped but only 11% of the walk saved, and a rough version lost
+    140 of 19,085 references (renames). Not done.
+  - scip-typescript skips files over 1 MB by default (`--max-file-byte-size`);
+    we read every detected file. No repo so far had one.
+
+How the P6 re-run was done: repos in `$HOME/p6` (gone with the session),
+cloned as in "P5b results"; old build in `$HOME/old` from `git archive
+78052fd`. Scratch scripts live in `$HOME/scratch` with absolute imports of
+`<deslop>/build/src/...`: anything put in `build/` is wiped by `rm -rf build`.
+
+## Next: P7 (plan 09)
+
+The skill: `skill/` with `SKILL.md`, `references/` (lint explanations and
+known limits, from spec 04 and 8.11 plus what P5/P6 found), the built
+`dist/`; first run installs `@typescript/typescript6` with `npm ci` from a
+lockfile (decision 3). Workflow in the plan (run `deslop --json`, summarise
+by lint, explain each finding with a holistic fix and a before/after
+diagram, apply only after the user agrees, rerun, offer `--update-allow` as
+a baseline for legacy code). Things P5/P6 say the skill should tell:
+
+- Install the project's dependencies first if it can (`npm ci`): without
+  them names from packages are `any`, so wrappers and function-valued
+  properties are judged with less (P5, P5b (a)).
+- In a monorepo run from the root, each package is its own project; a root
+  whose tsconfig names only the packages is skipped with a warning.
+- Gate: runs end to end on a sample repo from a clean install. To deliver
+  it, the user saves it from a `propose_skills` card (don't hand over a
+  SKILL.md file).
 
 ## How P3 works
 
@@ -253,7 +320,8 @@ fix or record:
 - Program (8.4): the project's `tsconfig.json` (plus `noEmit`), else the
   detected files with `allowJs, checkJs: false, noEmit, jsx: preserve`.
   Nothing is written into the project. Files the tsconfig leaves out are not
-  read; all left out is an error.
+  read; all left out is an error (a warning among other projects, since P6).
+  Since P6, referenced configs too, one Program each (see "P6 results").
 - Modules (8.5): the project is the model's root node, a Package
   (`Tree.rootIsPackage`); module path = path without extension, last `index`,
   leading `src`, first segment equal to the package name.
@@ -365,9 +433,9 @@ functions compute `+ 1` to keep their tangle.
 | `output/` | `text.ts`, `picture.ts`, `paint.ts`, `json.ts` (sorted keys), `sarif.ts` |
 | `allow/allow.ts` | allowlist |
 | `cli/args.ts`, `cli/run.ts`, `cli/main.ts` | args, run flow (merges projects, scope per project), bin entry |
-| `frontend/project.ts` | the seam: `Language`, `Project { language, describe(), model() }`, `Loader` |
+| `frontend/project.ts` | the seam: `Language`, `Project { language, describe(), model() }`, `Loader`, `Unreadable` |
 | `frontend/ts/detect.ts` | 8.2: projects, skips, generated files, loose project, errors |
-| `frontend/ts/compiler.ts` | the only importer of `@typescript/typescript6`; exports `ts`; `Compiled` = Program + every checker question (`declarationsAt`, `shorthandValue`, `propertiesNamed`, `meaningAt`, `holdsFunction`, `inLibrary`, `constructorCalled`) |
+| `frontend/ts/compiler.ts` | the only importer of `@typescript/typescript6`; exports `ts`; `Parsed` (the run's SourceFile cache); `Compiled` = the project's Programs (one per config, references followed) + every checker question (`declarationsAt`, `shorthandValue`, `propertiesNamed`, `meaningAt`, `holdsFunction`, `inLibrary`, `constructorCalled`), each asked of the part owning the node's file |
 | `frontend/ts/modules.ts` | 8.5: `packageName`, `modulePath`, `lineCount` (Rust's `lines()`) |
 | `frontend/ts/items.ts` | 8.6: `Items` (`of`, `holderAt`, `name`, `kind`, `declarations`, `definitions`, `finish()` sets `takesSelf` and hands the items over), `collectItems` |
 | `frontend/ts/references.ts` | 8.7: `collectReferences` (references + name nodes), `isAssigned`, `isDefinition` |
@@ -376,7 +444,7 @@ functions compute `+ 1` to keep their tangle.
 | `frontend/ts/forwarders.ts` | 05.8: `Definitions`, `Name`, `Forwarding` |
 | `frontend/ts/wrappers.ts` | 8.9: `findWrappers` (forwarders with implicit `this`, accessors, no loops) |
 | `frontend/ts/tests.ts` | test file/module names |
-| `frontend/ts/build.ts`, `load.ts` | the model of one project (copies, wrappers, lent reads); the `Loader` wired into `cli/main.ts` |
+| `frontend/ts/build.ts`, `load.ts` | the model of one project (copies, wrappers, lent reads); the `Loader` wired into `cli/main.ts`, one `Parsed` per run |
 | `tool.ts` | `TOOL='deslop'`, `VERSION`, `ToolError` (exit 2) |
 | `order.ts`, `paths.ts` | sort helpers, `withSlashes` |
 
@@ -463,6 +531,20 @@ Tests:
    values whose only call signature comes from an exotic component as
    Constants/Fields while keeping `memo`/`forwardRef`/`lazy` as Functions?
    Asked Nov 30; not yet answered.
+2. Default exports with no name of their own (P6): `export default function
+   () {}`, `export default class {}`, and `export default <expression>`
+   (`memo(Foo)`, `connect(..)(Comp)`, `defineComponent({..})`, `{ .. }`)
+   make no item, as in the port (scip-typescript gives them no symbol). So
+   `import X from "./x"` ties nothing to `x`, and a cycle through one is
+   missed (seen in a probe: `named.ts` <-> `anon.ts`, no report). Proposed
+   refinement: such a default export is an item named `default` (Function
+   if it holds a function by (a), Type for a class, else Constant). A
+   deliberate diff, like P5b; not done. Asked Nov 30.
+3. `jsconfig.json` (P6): not read, as in the port, so a JavaScript
+   project's `paths`/`baseUrl` aliases (Next.js, CRA) do not resolve and
+   the ties through them are missed. Proposed: read `jsconfig.json` when
+   there is no `tsconfig.json`, with `allowJs` on. A deliberate diff; not
+   done. Asked Nov 30.
 
 ## Watch-outs
 
@@ -481,6 +563,9 @@ Tests:
 - A process left running by `device_bash` (`nohup .. &`) dies when the
   call returns: run long steps (an `npm install` of a big repo) in the
   foreground with `timeout_ms` up to 180000.
+- `rm -rf build` (before every test run) deletes anything else in `build/`:
+  keep scratch scripts in `$HOME/scratch`, importing `<deslop>/build/src/..`
+  by absolute path.
 - The self-lint runs the new code on itself: a public array that another
   module indexes is a field-leak (P4 made `Items` keep its arrays behind
   methods for that reason).

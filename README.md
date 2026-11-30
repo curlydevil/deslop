@@ -16,8 +16,8 @@ lints, built on the TypeScript compiler API. Spec and plan: `../deslop-spec/`.
 | P4 | TypeScript frontend II: field access, scalars, wrappers (spec 08) | done |
 | P5 | review of findings on real repos (the port is not run: no Rust) | done |
 | P5b | three rule refinements from P5 (approved; see HANDOFF.md) | done |
-| P6 | monorepos, edge cases, performance | next |
-| P7 | the skill | |
+| P6 | monorepos, edge cases, performance | done |
+| P7 | the skill | next |
 
 ## Develop
 
@@ -69,6 +69,10 @@ Changed:
   `<dir>: no package.json or tsconfig.json with sources below it`; a project
   whose `tsconfig.json` leaves out all its files says `<project>: the compiler
   read none of its <n> source files; check that its tsconfig.json includes them`.
+  Found among other projects (no `--language`), such a project is skipped
+  with `deslop: warning: not checked: <that message>`, as the port skips one
+  whose indexer is missing: a monorepo's root whose `tsconfig.json` names only
+  its packages' files. The port fails the whole run there.
 - In JavaScript, a field that only a class's `this.items = []` declares is
   seen, as TypeScript sees it (the port's scip-typescript does not).
 - A `#private` name is a name: `get items() { return this.#items }` is an
