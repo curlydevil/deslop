@@ -158,10 +158,12 @@ class Walk {
       for (const member of node.members) this.signature(member, type, '');
     } else if (ts.isTypeAliasDeclaration(node)) {
       const type = this.top(node, 'Type', node.name, '#');
-      // `type Row = { id: number }`: its members are `Row`'s. In any other
-      // type, `{ a: number }[]` or a union, they are no one's.
-      if (ts.isTypeLiteralNode(node.type)) {
-        for (const member of node.type.members) {
+      // `type Row = { id: number }`, or `Readonly<{ id: number }>`: its
+      // members are `Row`'s. In any other type, `{ a: number }[]`, a union
+      // or `Partial<{ a: number }>`, they are no one's.
+      const literal = objectType(node.type, this.compiled);
+      if (literal !== undefined) {
+        for (const member of literal.members) {
           const id = this.signature(member, type, 'typeLiteral:');
           if (id !== undefined) this.deeper(member, id);
         }
@@ -297,6 +299,16 @@ class Walk {
   private text(name: ts.Node): string {
     return name.getText(this.unit.source);
   }
+}
+
+/** The object type an alias names: as written, or made read-only by the library's `Readonly<..>`. */
+function objectType(type: ts.TypeNode, compiled: Compiled): ts.TypeLiteralNode | undefined {
+  if (ts.isTypeLiteralNode(type)) return type;
+  if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName) || type.typeName.text !== 'Readonly') {
+    return undefined;
+  }
+  const only = type.typeArguments?.length === 1 ? type.typeArguments[0]! : undefined;
+  return only !== undefined && ts.isTypeLiteralNode(only) && compiled.inLibrary(type.typeName) ? only : undefined;
 }
 
 /** Whether `value` is `require("m")`, or a member of what it gives, `require("m").x`. */

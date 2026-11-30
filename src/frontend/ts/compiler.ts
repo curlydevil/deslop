@@ -128,6 +128,17 @@ export class Compiled {
     return (type.flags & ts.TypeFlags.Any) === 0 && type.getCallSignatures().length > 0;
   }
 
+  /** Whether what `name` names is declared in TypeScript's own library: `Readonly` of `Readonly<T>`, unless shadowed. */
+  inLibrary(name: ts.Node): boolean {
+    let symbol = this.checker.getSymbolAtLocation(name);
+    if (symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
+    const declarations = symbol?.declarations ?? [];
+    return (
+      declarations.length > 0 &&
+      declarations.every((each) => this.program.isSourceFileDefaultLibrary(each.getSourceFile()))
+    );
+  }
+
   /** The constructor that `new Store(..)` calls, if the class writes one. */
   constructorCalled(call: ts.NewExpression): ts.Node | undefined {
     const declaration = this.checker.getResolvedSignature(call)?.declaration;

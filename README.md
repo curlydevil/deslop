@@ -88,6 +88,11 @@ Changed in what is found (the port is the reference; each a tested diff):
   `const Comp = memo(() => ..)` (the port reads only `=>` and `function` after
   `=`). A class value, and a value the checker reads as `any`, stay fields
   and constants.
+- `type X = Readonly<{ .. }>`, with TypeScript's own `Readonly`, has the
+  object type's members as fields, as `type X = { .. }` does (the port saw
+  no members inside a type argument, so `get().shift` reached into a
+  non-item). Only `Readonly`; `Partial`, `Required` and intersections give
+  none, as before.
 - `q.f<T>(x)` and `q.f?.(x)` are calls when judging what follows them.
 - `const { items }: Q = q` takes `items` out as `const { items } = q` does.
 - `true`, `false` and negative numbers are scalars in a type annotation.

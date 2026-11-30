@@ -176,3 +176,47 @@ test('forwarders pass a call on, accessors hand out or overwrite their own field
     ],
   );
 });
+
+const MODS = text([
+  'export type Mods = Readonly<{ shift: boolean; held: string[]; opts: { deep: number } }>;',
+  'export type Loose = Partial<{ alt: boolean }>;',
+  'export function get(): Mods { return { shift: false, held: [], opts: { deep: 1 } }; }',
+]);
+
+const OWN = text([
+  'type Readonly<T> = { [K in keyof T]: T[K] };',
+  'export type Own = Readonly<{ ctrl: boolean }>;',
+]);
+
+const PRESS = text([
+  'import { get } from "./mods";',
+  'export function press(): void {',
+  '  get().shift; get().held; get().opts.deep;',
+  '  if (get().held) {}',
+  '}',
+]);
+
+test("an alias of the library's `Readonly<{ .. }>` has the object type's fields", () => {
+  const files = { 'package.json': '{"name":"m"}', 'src/mods.ts': MODS, 'src/own.ts': OWN, 'src/press.ts': PRESS };
+  const built = model(written('frontend-readonly', files));
+  assert.deepEqual(
+    built.items.map((item) => `${item.name} ${item.kind}`),
+    [
+      'Mods Type',
+      'Mods::shift Field',
+      'Mods::held Field',
+      'Mods::opts Field',
+      'Loose Type',
+      'get Function',
+      // A `Readonly` of the project's own is some other type.
+      'Readonly Type',
+      'Own Type',
+      'press Function',
+    ],
+  );
+  const press = built.references
+    .filter((r) => built.files[r.file]!.path === 'src/press.ts' && built.items[r.item]!.kind === 'Field')
+    .map((r) => `${r.line} ${built.items[r.item]!.name}${r.copies ? '' : '!'}`);
+  // A scalar copied, an array kept; `deep` is part of `opts`, as in a plain alias. Tested, read.
+  assert.deepEqual(press, ['3 Mods::shift', '3 Mods::held!', '3 Mods::opts!', '3 Mods::opts!', '4 Mods::held']);
+});
