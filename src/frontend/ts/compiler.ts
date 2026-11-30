@@ -170,7 +170,10 @@ export class Compiled {
     return (type.flags & ts.TypeFlags.Any) === 0 && type.getCallSignatures().length > 0;
   }
 
-  /** Whether what `name` names is declared in TypeScript's own library: `Readonly` of `Readonly<T>`, unless shadowed. */
+  /**
+   * Whether what `name` names is declared in TypeScript's own library:
+   * `Readonly` of `Readonly<T>`, unless shadowed.
+   */
   inLibrary(name: ts.Node): boolean {
     const { program, checker } = this.partAt(name);
     let symbol = checker.getSymbolAtLocation(name);

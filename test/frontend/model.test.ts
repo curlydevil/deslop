@@ -350,3 +350,91 @@ test('a file two configs read is one to both: what one names in it is what the o
   );
   assert.deepEqual(references(built), ['src/a.js:2 grow -> size']);
 });
+
+const EDGES = {
+  'package.json': '{"name":"edges"}',
+  'tsconfig.json':
+    '{"compilerOptions":{"jsx":"react-jsx","strict":true,"module":"esnext","moduleResolution":"bundler",' +
+    '"paths":{"@/*":["./src/*"]}},"include":["src"]}',
+  'src/merge.ts': text([
+    'export interface Box { x: number }',
+    'export interface Box { grow(): void }',
+    'export class Shape { area(): number { return 1; } }',
+    'export interface Shape { extra(): void }',
+    'export function make(): void {}',
+    'export namespace make { export const v = 1; }',
+    'export enum Dir { Up }',
+    'export namespace Dir { export function parse(): Dir { return Dir.Up; } }',
+  ]),
+  'src/augment.ts': text([
+    'import { type Box, Shape, make, Dir } from "./merge";',
+    'declare module "./merge" { interface Box { z: boolean } }',
+    'export function use(b: Box, s: Shape): boolean { b.grow(); s.extra(); make(); Dir.parse(); return b.z; }',
+  ]),
+  'src/defaults.ts': text([
+    'import Eq = require("./eq");',
+    'export default function named(e: Eq): number { return e.n; }',
+    'const value = 1;',
+    'export { value as other };',
+  ]),
+  'src/eq.ts': text(['class Eq { n = 1 }', 'export = Eq;']),
+  'src/ui/Button.tsx': text([
+    'export interface ButtonProps { label: string; onPress(): void }',
+    'export function Button(props: ButtonProps) { return props.label; }',
+  ]),
+  'src/App.tsx': text([
+    'import named from "@/defaults";',
+    'import { Button } from "@/ui/Button";',
+    'export function App() { return <Button label="x" onPress={() => named({ n: 1 })} />; }',
+  ]),
+};
+
+test('merged declarations, default exports, `export =`, `paths` and JSX', () => {
+  const built = model(written('frontend-edges', EDGES));
+  assert.deepEqual(items(built), [
+    'App Function -',
+    'use Function -',
+    'named Function -',
+    'value Constant -',
+    'Eq Type -',
+    'Eq::n Field Eq',
+    // Declarations merged in one file are one item; a namespace declares none.
+    'Box Type -',
+    'Box::x Field Box',
+    'Box::grow Function Box self',
+    'Shape Type -',
+    'Shape::area Function Shape self',
+    'Shape::extra Function Shape self',
+    'make Function -',
+    'Dir Type -',
+    'Dir::Up Variant Dir',
+    'ButtonProps Type -',
+    'ButtonProps::label Field ButtonProps',
+    'ButtonProps::onPress Function ButtonProps self',
+    'Button Function -',
+  ]);
+  assert.deepEqual(references(built), [
+    // A JSX tag names its component, its attributes the props they fill; `paths` finds both modules.
+    'src/App.tsx:3 App -> Button',
+    'src/App.tsx:3 App -> ButtonProps::label',
+    'src/App.tsx:3 App -> ButtonProps::onPress',
+    'src/App.tsx:3 App -> named',
+    'src/App.tsx:3 App -> Eq::n',
+    // What another file's `declare module` adds is no item, as a namespace's members are none.
+    'src/augment.ts:3 use -> Box',
+    'src/augment.ts:3 use -> Shape',
+    'src/augment.ts:3 use -> Box::grow',
+    'src/augment.ts:3 use -> Shape::extra',
+    'src/augment.ts:3 use -> make',
+    'src/augment.ts:3 use -> Dir',
+    // `import = require` is an import; what it imports is what `export =` exports.
+    'src/defaults.ts:2 named -> Eq',
+    'src/defaults.ts:2 named -> Eq::n',
+    'src/eq.ts:2 - -> Eq',
+    'src/merge.ts:8 - -> Dir',
+    'src/merge.ts:8 - -> Dir',
+    'src/merge.ts:8 - -> Dir::Up',
+    'src/ui/Button.tsx:2 Button -> ButtonProps',
+    'src/ui/Button.tsx:2 Button -> ButtonProps::label',
+  ]);
+});

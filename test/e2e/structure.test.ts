@@ -127,7 +127,8 @@ test("a tsconfig.json's references are read, each with its own options, as Vite'
     'tsconfig.app.json':
       '{"compilerOptions":{"moduleResolution":"bundler","module":"esnext","paths":{"@/*":["./src/*"]}},' +
       '"include":["src"]}',
-    'tsconfig.node.json': '{"compilerOptions":{"moduleResolution":"bundler","module":"esnext"},"include":["vite.config.ts"]}',
+    'tsconfig.node.json':
+      '{"compilerOptions":{"moduleResolution":"bundler","module":"esnext"},"include":["vite.config.ts"]}',
     'vite.config.ts': 'export default {};\n',
     // Only the app's `paths` find these.
     'src/a.ts': 'import { B } from "@/b";\nexport interface A { b?: B }\n',
