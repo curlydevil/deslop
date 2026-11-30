@@ -1,0 +1,12 @@
+deslop is a clean-room reimplementation, in TypeScript, of the lints of
+deslop-please. The test fixtures under test/fixtures and test/variants are
+copied from these projects, both under the MIT License, Copyright (c) 2026
+Deterministic Machines, Inc.:
+
+- deslop-please
+  https://github.com/deterministic-machines/deslop-please
+- its Python/TypeScript/JavaScript port by Bor4brn
+  https://github.com/Bor4brn/deslop-please
+
+The license texts are in test/fixtures/LICENSE-deslop-please and
+test/fixtures/LICENSE-deslop-please-port.

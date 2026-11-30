@@ -1,19 +1,24 @@
-// Assembles the skill's runtime in `skill/dist/` from a fresh `build/`
-// (`npm run skill` cleans and builds first): the compiled sources, a
-// manifest with the one runtime dependency, and a lockfile cut from the
-// repository's, so the skill's `npm ci` installs exactly what the tests ran
-// with (`@typescript/typescript6` asks for `typescript@^6`, a range).
+// Assembles the plugin in `plugin/` from a fresh `build/` (`npm run skill`
+// cleans and builds first). The skill's runtime goes to
+// `plugin/skills/deslop/dist/`: the compiled sources, a manifest with the one
+// runtime dependency, and a lockfile cut from the repository's, so the
+// skill's `npm ci` installs exactly what the tests ran with
+// (`@typescript/typescript6` asks for `typescript@^6`, a range). The plugin
+// gets `LICENSE` and `NOTICE`, and both plugin manifests the version of
+// `package.json`. The output is committed: a plugin is installed as it is in
+// the repository.
 //
 // The runtime keeps the repository's shape, `build/src/..` under its own
 // `package.json`, because `tool.js` reads the version two levels up.
 
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const built = join(root, 'build', 'src');
-const dist = join(root, 'skill', 'dist');
+const plugin = join(root, 'plugin');
+const dist = join(plugin, 'skills', 'deslop', 'dist');
 
 if (!existsSync(join(built, 'cli', 'main.js'))) {
   throw new Error(`${relative(root, built)} is missing: run \`npm run skill\`, which builds first`);
@@ -24,10 +29,23 @@ const lock = readJson(join(root, 'package-lock.json'));
 
 rmSync(dist, { recursive: true, force: true });
 copyScripts(built, join(dist, 'build', 'src'));
-cpSync(join(root, 'NOTICE'), join(dist, 'NOTICE'));
+copyFile(join(root, 'NOTICE'), join(dist, 'NOTICE'));
 writeJson(join(dist, 'package.json'), runtimeManifest(manifest));
 writeJson(join(dist, 'package-lock.json'), runtimeLock(lock));
-console.log(`wrote ${relative(root, dist)} (deslop ${manifest.version})`);
+copyFile(join(root, 'LICENSE'), join(plugin, 'LICENSE'));
+copyFile(join(root, 'NOTICE'), join(plugin, 'NOTICE'));
+setVersions(manifest.version);
+console.log(`wrote ${relative(root, plugin)} (deslop ${manifest.version})`);
+
+/** The plugin's and the marketplace's manifests say the version being released. */
+function setVersions(version) {
+  const pluginManifest = join(plugin, '.claude-plugin', 'plugin.json');
+  writeJson(pluginManifest, { ...readJson(pluginManifest), version });
+  const marketplace = join(root, '.claude-plugin', 'marketplace.json');
+  const listed = readJson(marketplace);
+  listed.plugins = listed.plugins.map((entry) => (entry.name === 'deslop' ? { ...entry, version } : entry));
+  writeJson(marketplace, listed);
+}
 
 /** The repository's manifest less what only building and testing need. */
 function runtimeManifest(manifest) {
@@ -72,6 +90,11 @@ function copyScripts(from, to) {
       writeFileSync(join(to, entry.name), text);
     }
   }
+}
+
+/** Rewrites the file in place: copying over an existing file has left broken entries on a mounted folder. */
+function copyFile(from, to) {
+  writeFileSync(to, readFileSync(from));
 }
 
 function readJson(path) {

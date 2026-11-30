@@ -1,0 +1,21 @@
+{
+  "name": "deslop",
+  "displayName": "deslop",
+  "version": "0.2.0",
+  "description": "Architectural lint for TypeScript and JavaScript projects: finds module cycles, tangles, field leaks, shallow modules, wide directories and long files, explains each finding and proposes a fix to the design.",
+  "author": {
+    "name": "Denys Berzoy",
+    "url": "https://github.com/curlydevil"
+  },
+  "homepage": "https://github.com/curlydevil/deslop",
+  "repository": "https://github.com/curlydevil/deslop",
+  "license": "MIT",
+  "keywords": [
+    "typescript",
+    "javascript",
+    "architecture",
+    "lint",
+    "refactoring",
+    "code-quality"
+  ]
+}

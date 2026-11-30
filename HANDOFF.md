@@ -4,8 +4,8 @@ Context for whoever works on this next. **The project is complete**: every
 phase of `deslop-spec/09-implementation-plan.md` is done (P0-P7; P5 was
 changed, see "P5 results"; P5b and P6b are rule refinements the user
 approved), the tool is published at https://github.com/curlydevil/deslop
-(tag `v0.1.0`), and it is packaged as a Claude skill (`skill/`, see
-"Delivery"). This file lives at `cowork/deslop/HANDOFF.md` and describes
+(tags `v0.1.0`, `v0.2.0`), and it is packaged as a Claude plugin with one
+skill (`plugin/`, see "Delivery"). This file lives at `cowork/deslop/HANDOFF.md` and describes
 the state as of Nov 30, 2026.
 
 ## What this is
@@ -14,8 +14,8 @@ A Node/TypeScript reimplementation of the architectural linter
 [deslop-please](https://github.com/deterministic-machines/deslop-please)
 (six lints: module-cycle, tangle, field-leak, shallow-module, wide-directory,
 long-file; "deep modules, narrow interfaces") for TS/JS projects, built on the
-TypeScript compiler API instead of SCIP, packaged as a Claude skill
-(`skill/`). The user (Denys) codes in JS/TS, wants short answers, and plain `-`
+TypeScript compiler API instead of SCIP, packaged as a Claude plugin
+(`plugin/`). The user (Denys) codes in JS/TS, wants short answers, and plain `-`
 instead of typographic dashes.
 
 ## Start here
@@ -326,7 +326,11 @@ difference and a test:
 
 ## P7 results (Nov 30)
 
-The skill lives in `skill/` (see README, "Claude skill" and "Releasing"):
+Written before the plugin (0.2.0, see "Delivery"): `skill/` below is now
+`plugin/skills/deslop/`, its `dist/` is committed, and the GitHub-fetch
+section of `SKILL.md` is gone.
+
+The skill lived in `skill/` (see README, "Claude skill" and "Releasing"):
 
 - `SKILL.md`: the plan's workflow (run `--json`, summarise by lint,
   explain each chosen finding with its text picture, the code at its sites,
@@ -384,21 +388,23 @@ skill and an empty npm cache:
 
 ## Delivery (Nov 30)
 
-Decision 11. The repo `curlydevil/deslop` is public on GitHub: created in
-the built-in browser (the user signed in there), `main` and tag `v0.1.0`
-(`2f87bd1`) pushed from the VM with a temporary write deploy key that was
-deleted right after (user-approved). Later commits only touch this file.
-The remote is `git@github.com:curlydevil/deslop.git`.
+Decisions 11 and 12. The repo `curlydevil/deslop` is public on GitHub. The
+remote is `git@github.com:curlydevil/deslop.git`: push from the Mac with the
+user's own SSH key. The VM has none; the pushes from here used a temporary
+write deploy key added in a browser and deleted right after (user-approved).
 
-The skill reaches Claude in two ways:
-
-- As an account skill, saved from a `propose_skills` card whose body is
-  `skill/SKILL.md`: on first use per machine it clones `v0.1.0` into
-  `~/.cache/deslop/v0.1.0` and runs `npm ci && npm run skill`. Checked
-  against GitHub in a fresh cloud container: 5.5 s to clone and build,
-  ky's 4 findings, SARIF's `informationUri` is the repo.
-- As a folder, for Claude Code on the Mac: a symlink of `skill/` into
-  `~/.claude/skills/deslop` after `npm run skill` (README, "Claude skill").
+- `v0.1.0`: the skill as a folder (`skill/`), and a `SKILL.md` that, saved
+  alone as an account skill (a `propose_skills` card), cloned this tag into
+  `~/.cache/deslop/v0.1.0` and built it. Checked against GitHub from a
+  fresh cloud container. The tag stays for anyone who saved that card.
+- `v0.2.0`: a Claude plugin. `plugin/` holds `.claude-plugin/plugin.json`
+  (+ `icon.png`, drawn for it: a narrow orange interface on a deep body),
+  `README.md` (the directory's listing text; it discloses the one
+  `npm ci` the skill runs), `LICENSE`, `NOTICE` and `skills/deslop/`
+  (`SKILL.md`, `references/`, `scripts/deslop.mjs`, `dist/`, committed).
+  `.claude-plugin/marketplace.json` at the root makes the repo a Claude
+  Code marketplace (`/plugin install deslop --marketplace
+  curlydevil/deslop`). `claude plugin validate` passes for both.
 
 Releasing a new version: README, "Releasing".
 
@@ -537,7 +543,8 @@ functions compute `+ 1` to keep their tangle.
 | `frontend/ts/tests.ts` | test file/module names |
 | `frontend/ts/build.ts`, `load.ts` | the model of one project (copies, wrappers, lent reads); the `Loader` wired into `cli/main.ts`, one `Parsed` per run |
 | `tool.ts` | `TOOL='deslop'`, `VERSION`, `ToolError` (exit 2) |
-| `../skill/` | the skill: `SKILL.md`, `references/`, `scripts/deslop.mjs` (launcher); `dist/` built by `../scripts/skill.mjs` |
+| `../plugin/` | the Claude plugin: manifest, icon, README, and `skills/deslop/` (`SKILL.md`, `references/`, `scripts/deslop.mjs` launcher, `dist/` built and committed by `../scripts/skill.mjs`) |
+| `../.claude-plugin/marketplace.json` | the repo as a Claude Code marketplace of that one plugin |
 | `order.ts`, `paths.ts` | sort helpers, `withSlashes` |
 
 Tests:
@@ -627,10 +634,14 @@ Tests:
     `references/`. MIT `LICENSE` (Denys Berzoy) added; `homepage` and
     `repository` in `package.json` (SARIF's `informationUri` now says the
     repo).
+12. Plugin (Nov 30): ship the skill as a plugin, list it in Anthropic's
+    plugin directory and make the repo a Claude Code marketplace; the user
+    asked for all of it to be done for them ("do it all"), through their
+    Chrome.
 
 ## Open questions for the user
 
-None. Every question asked was answered (decisions 1-11).
+None. Every question asked was answered (decisions 1-12).
 
 ## Watch-outs
 
@@ -652,10 +663,12 @@ None. Every question asked was answered (decisions 1-11).
 - `rm -rf build` (before every test run) deletes anything else in `build/`:
   keep scratch scripts in `$HOME/scratch`, importing `<deslop>/build/src/..`
   by absolute path.
-- `npm run skill` deletes `skill/dist/`, its `node_modules` too (the next
-  launcher run reinstalls, about a second). A `package.json` inside `skill/`
-  would make a nested project in the self-lint; that is why the runtime's
-  manifest sits in `dist/`, which detection skips.
+- `.gitignore` says `/build/`, not `build/`: the plugin commits its own
+  `dist/build/`.
+- `npm run skill` deletes `plugin/skills/deslop/dist/`, its `node_modules`
+  too (the next launcher run reinstalls, about a second). A `package.json`
+  outside `dist/` would make a nested project in the self-lint; that is why
+  the runtime's manifest sits in `dist/`, which detection skips.
 - The cloud container runs as root: permission bits don't stop writes there,
   so test read-only behaviour on the VM.
 - The self-lint runs the new code on itself: a public array that another

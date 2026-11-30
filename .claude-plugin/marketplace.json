@@ -1,0 +1,16 @@
+{
+  "name": "deslop",
+  "description": "deslop: architectural lint for TypeScript and JavaScript, as a Claude Code plugin.",
+  "owner": {
+    "name": "Denys Berzoy",
+    "url": "https://github.com/curlydevil"
+  },
+  "plugins": [
+    {
+      "name": "deslop",
+      "source": "./plugin",
+      "description": "Architectural lint for TypeScript and JavaScript projects: finds module cycles, tangles, field leaks, shallow modules, wide directories and long files, explains each finding and proposes a fix to the design.",
+      "version": "0.2.0"
+    }
+  ]
+}

@@ -37,7 +37,7 @@ MIT-licensed; see `NOTICE`.
 
 Seven, what a reader holds in mind, is the recurring limit. The exact rules,
 how to read each report, and what fixes a finding (and what only hides it)
-are in [`skill/references/lints.md`](skill/references/lints.md).
+are in [`plugin/skills/deslop/references/lints.md`](plugin/skills/deslop/references/lints.md).
 
 ## Install
 
@@ -123,29 +123,32 @@ footer says how many are fixed; rerun `--update-allow` to tighten the file.
   dependencies first: a value typed `any` hides what it refers to. Nothing
   across the packages of a monorepo is checked, and dynamic access
   (`obj[key]`, string-keyed DI) is invisible. More in
-  [`skill/references/limits.md`](skill/references/limits.md).
+  [`plugin/skills/deslop/references/limits.md`](plugin/skills/deslop/references/limits.md).
 - About 1 s for 5k lines, 4-5 s for a 100k-line service, 10 s for a
   12-package, 150k-line monorepo.
 
-## Claude skill
+## Claude plugin
 
-`skill/` is a Claude skill built on deslop. It runs the lints, summarises
-the findings by lint, explains each chosen one with its picture, the code at
-its sites, a fix that changes the design (never one that only quiets the
-tool) and a before/after diagram, applies a fix only once you agree, reruns
-to confirm, and offers the allowlist as a baseline.
+`plugin/` is a Claude plugin with one skill, `deslop`. The skill runs the
+lints, summarises the findings by lint, explains each chosen one with its
+picture, the code at its sites, a fix that changes the design (never one
+that only quiets the tool) and a before/after diagram, applies a fix only
+once you agree, reruns to confirm, and offers the allowlist as a baseline.
 
-Two ways to install it:
+Install it:
 
-- **As an account skill** (claude.ai, the Claude desktop app): save
-  [`skill/SKILL.md`](skill/SKILL.md) as a skill. On first use per machine it
-  clones this repository's release tag into `~/.cache/deslop/v<version>` and
-  builds it there (about ten seconds; needs git, Node 22+, npm and access
-  to github.com).
-- **As a folder** (Claude Code): `npm run skill`, then
-  `ln -s "$PWD/skill" ~/.claude/skills/deslop`. Its first run installs
-  `@typescript/typescript6` from the skill's own lockfile, in place, or in
-  `~/.cache/deslop-skill/` when the folder is read-only.
+- **claude.ai, Cowork, Claude Code**: add **deslop** from Anthropic's plugin
+  directory.
+- **Claude Code, from GitHub**: `/plugin install deslop --marketplace curlydevil/deslop`
+  (this repository is also a plugin marketplace, `.claude-plugin/marketplace.json`).
+- **Any agent that reads skill folders** (Claude Code, Cursor, ..): copy
+  `plugin/skills/deslop` to its skills directory, for example
+  `~/.claude/skills/deslop` or `~/.cursor/skills/deslop`.
+
+The skill needs Node 22+ and npm. Its first run installs
+`@typescript/typescript6` from the skill's own lockfile, into the skill's
+`dist/node_modules`, or into `~/.cache/deslop-skill/` when the folder is
+read-only; `plugin/README.md` lists everything it runs and fetches.
 
 ## Differences from deslop-please
 
@@ -238,7 +241,7 @@ test):
 npm ci
 npm test        # builds with tsc6, then runs node:test
 npm run lint    # deslop checks its own source, with deslop.allow
-npm run skill   # clean build, then the skill's runtime in skill/dist/
+npm run skill   # clean build, then the plugin's runtime and manifests
 ```
 
 `deslop.allow` holds one entry on purpose: `shallow-module deslop::model`.
@@ -262,19 +265,25 @@ test/unit/      model-level cases, from deslop-please's tests
 test/frontend/  detection, module names, items, references, field access, wrappers
 test/e2e/       the TypeScript port's TS/JS fixture cases, run in-process
 test/fixtures/, test/variants/   fixtures from the TypeScript port (see NOTICE)
-scripts/        skill.mjs assembles skill/dist/; inspect.mjs and
+scripts/        skill.mjs assembles the plugin; inspect.mjs and
                 import-cycles.mjs show what deslop makes of a project
-skill/          the Claude skill: SKILL.md, references/, scripts/deslop.mjs
+plugin/         the Claude plugin: .claude-plugin/plugin.json, README.md and
+                skills/deslop/ (SKILL.md, references/, scripts/deslop.mjs, dist/)
+.claude-plugin/ marketplace.json: this repository as a Claude Code marketplace
 ```
 
 ### Releasing
 
-`npm run skill` writes `skill/dist/` (gitignored): the compiled sources, and
-a `package.json` and lockfile cut from the repository's, so the skill
-installs exactly the `typescript` the tests ran with. To release: bump
-`version` in `package.json` and the tag in `skill/SKILL.md` (two places),
-commit, `git tag v<version> && git push origin main --tags`, then save the
-new `SKILL.md` as the skill again.
+`npm run skill` rebuilds `plugin/skills/deslop/dist/`: the compiled
+sources, and a `package.json` and lockfile cut from the repository's, so
+the skill installs exactly the `typescript` the tests ran with. It also
+copies `LICENSE` and `NOTICE` into the plugin and sets the plugin's and the
+marketplace's `version` from `package.json`. The plugin is installed as it is
+in the repository, so its `dist/` is committed.
+
+To release: bump `version` in `package.json`, run `npm run skill`, commit,
+`git tag v<version> && git push origin main --tags`. The plugin directory
+follows `main` and picks up the new version.
 
 ## License
 

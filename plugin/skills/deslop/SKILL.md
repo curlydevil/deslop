@@ -20,32 +20,17 @@ lints (MIT).
 | `wide-directory` | a directory with more than 15 source files and subdirectories | |
 | `long-file` | a file of more than 2000 lines | |
 
-Read `references/lints.md` before explaining or fixing a finding: each
-lint's exact rule, how to read its report, fixes and non-fixes. Read
-`references/limits.md` when a finding looks wrong or something seems
-missed. Both are in the tool's folder (below).
-
-## Getting the tool
-
-When this skill's directory has `scripts/deslop.mjs` and `references/`
-(installed as a folder), that is the tool's folder. Otherwise fetch it,
-once per machine (about ten seconds; needs git, Node 22+, npm and
-github.com):
-
-```bash
-D="${XDG_CACHE_HOME:-$HOME/.cache}/deslop/v0.1.0"
-[ -f "$D/skill/dist/build/src/cli/main.js" ] || { rm -rf "$D" && git -c advice.detachedHead=false clone -q --depth 1 --branch v0.1.0 https://github.com/curlydevil/deslop "$D" && (cd "$D" && export npm_config_update_notifier=false && npm ci --no-audit --no-fund --loglevel=error && npm run -s skill) >&2; }
-```
-
-The tool's folder is then `$D/skill`. Shell variables may not survive
-between commands: write the expanded path out each time.
+Read `references/lints.md` (in this skill's directory) before explaining or
+fixing a finding: each lint's exact rule, how to read its report, fixes and
+non-fixes. Read `references/limits.md` when a finding looks wrong or
+something seems missed.
 
 ## Running it
 
 From the project's directory:
 
 ```bash
-node <tool's folder>/scripts/deslop.mjs [package_or_module] [flags]
+node <this skill's directory>/scripts/deslop.mjs [package_or_module] [flags]
 ```
 
 - Needs Node 22+ and npm. The first run installs the TypeScript 6 compiler

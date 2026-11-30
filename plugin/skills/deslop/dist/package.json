@@ -1,0 +1,18 @@
+{
+  "name": "deslop",
+  "version": "0.2.0",
+  "description": "Architectural linter for TypeScript and JavaScript: deep modules, narrow interfaces.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "deslop": "build/src/cli/main.js"
+  },
+  "dependencies": {
+    "@typescript/typescript6": "6.0.2"
+  },
+  "homepage": "https://github.com/curlydevil/deslop"
+}
