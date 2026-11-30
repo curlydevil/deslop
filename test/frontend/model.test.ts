@@ -257,3 +257,80 @@ test("JavaScript: a class's `this.x = ..` declares its field, and `require` is a
     'lib/ring.js:15 - -> RunQueue',
   ]);
 });
+
+const WRAP = text([
+  'export function wrap<T>(f: T): T { return f; }',
+  'export function watch(path: string): void {}',
+  'export class Made {}',
+]);
+
+const SHELL = text([
+  'import { wrap, watch, Made } from "./lib/wrap";',
+  'import missing from "not-installed";',
+  'export class Shell {',
+  '  count = 0;',
+  '  watchDir = watch;',
+  '  handler: (path: string) => void = watch;',
+  '  paste = wrap(async () => this.count);',
+  '  static make = wrap(() => 1);',
+  '  made = Made;',
+  '  loose = missing;',
+  '  onChange?: (path: string) => void;',
+  '  size(): number { return this.count; }',
+  '}',
+  'export const pick = wrap(() => 2);',
+  'export const Klass = class {};',
+  'export const unread = missing;',
+]);
+
+const PIPE = text([
+  'function close() {}',
+  'class Pipe {',
+  '  constructor() {',
+  '    this.onClose = close;',
+  '    this.size = 0;',
+  '  }',
+  '}',
+  'module.exports = { Pipe };',
+]);
+
+test('whatever is initialized to a function is a function, written in place or not', () => {
+  const built = model(
+    written('frontend-function-values', {
+      'package.json': '{"name":"values"}',
+      'src/lib/wrap.ts': WRAP,
+      'src/shell.ts': SHELL,
+      'src/pipe.js': PIPE,
+    }),
+  );
+  assert.deepEqual(items(built), [
+    'wrap Function -',
+    'watch Function -',
+    'Made Type -',
+    'close Function -',
+    'Pipe Type -',
+    'Pipe::<constructor> Function Pipe',
+    'Pipe::onClose Function Pipe self',
+    'Pipe::size Field Pipe',
+    'Shell Type -',
+    'Shell::count Field Shell',
+    // A function's name, or what a call gives that can be called, annotated or not.
+    'Shell::watchDir Function Shell self',
+    'Shell::handler Function Shell self',
+    'Shell::paste Function Shell self',
+    'Shell::make Function Shell',
+    // A class can only be made; what the checker cannot read stays a field.
+    'Shell::made Field Shell',
+    'Shell::loose Field Shell',
+    'Shell::onChange Field Shell',
+    'Shell::size Function Shell self',
+    'pick Function -',
+    'Klass Constant -',
+    'unread Constant -',
+  ]);
+  // What the initializer names, the function holds.
+  assert.deepEqual(
+    references(built).filter((line) => line.startsWith('src/shell.ts:7 ')),
+    ['src/shell.ts:7 Shell::paste -> wrap', 'src/shell.ts:7 Shell::paste -> Shell::count'],
+  );
+});

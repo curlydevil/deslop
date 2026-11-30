@@ -3,9 +3,10 @@
 // (functions); properties, constructor parameters written with a modifier,
 // and members of an object type that an alias names (fields); enum members
 // (variants); module-level constants and variables. A property or a
-// module-level variable that holds a function, `get = (path) => ..` or
-// `const f = () => ..`, is a function; one that only has a function's type,
-// `onChange?: (value: string) => void`, is a slot others fill, a field.
+// module-level variable initialized to a function, `get = (path) => ..`,
+// `const f = () => ..` or `watchDir = watch`, is a function; one that only
+// has a function's type, `onChange?: (value: string) => void`, is a slot
+// others fill, a field.
 //
 // Only what code elsewhere can name is an item, as SCIP names it: nothing
 // declared inside a function's body, an object literal, a namespace or a
@@ -174,7 +175,7 @@ class Walk {
       for (const declaration of node.declarationList.declarations) {
         // `const { a } = ..` declares no one item; `require` is an import.
         if (!ts.isIdentifier(declaration.name) || requires(declaration.initializer)) continue;
-        const kind = holdsFunction(declaration.initializer) ? 'Function' : 'Constant';
+        const kind = this.compiled.holdsFunction(declaration.initializer) ? 'Function' : 'Constant';
         this.top(declaration, kind, declaration.name, '.');
       }
     }
@@ -183,8 +184,8 @@ class Walk {
   private classMembers(node: ts.ClassDeclaration, type: ItemId): void {
     for (const member of node.members) {
       if (ts.isPropertyDeclaration(member)) {
-        // `get = <T>(path: string) => ..`: a method, written as a property.
-        const kind = holdsFunction(member.initializer) ? 'Function' : 'Field';
+        // `get = <T>(path: string) => ..`, `paste = withBatchedUpdates(..)`: a method, written as a property.
+        const kind = this.compiled.holdsFunction(member.initializer) ? 'Function' : 'Field';
         this.member(member, kind, this.text(member.name), '.', type);
         this.thisFields(member.initializer, type);
       } else if (ts.isMethodDeclaration(member)) {
@@ -264,7 +265,7 @@ class Walk {
       ) {
         const declared = this.compiled.declarationsAt(at.left.name);
         if (declared.includes(at) || declared.includes(at.left)) {
-          const kind = holdsFunction(at.right) ? 'Function' : 'Field';
+          const kind = this.compiled.holdsFunction(at.right) ? 'Function' : 'Field';
           this.member(at, kind, this.text(at.left.name), '.', type);
         }
       }
@@ -296,13 +297,6 @@ class Walk {
   private text(name: ts.Node): string {
     return name.getText(this.unit.source);
   }
-}
-
-/** Whether `value` is a function written in place: `() => ..`, `async (x) => ..`, `function () {..}`. */
-function holdsFunction(value: ts.Expression | undefined): boolean {
-  let at = value;
-  while (at !== undefined && ts.isParenthesizedExpression(at)) at = at.expression;
-  return at !== undefined && (ts.isArrowFunction(at) || ts.isFunctionExpression(at));
 }
 
 /** Whether `value` is `require("m")`, or a member of what it gives, `require("m").x`. */

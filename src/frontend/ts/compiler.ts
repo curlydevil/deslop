@@ -111,6 +111,23 @@ export class Compiled {
     return { declaration, meaning };
   }
 
+  /**
+   * Whether `value`, what a property or a variable is initialized to, is a
+   * function: one written in place, `() => ..`, or any value the checker can
+   * call, `watch` or `withBatchedUpdates(async () => ..)`. A class, which can
+   * only be made, is not; nor is what the checker cannot read, `any`, as an
+   * import of a package that is not installed is.
+   */
+  holdsFunction(value: ts.Expression | undefined): boolean {
+    let at = value;
+    while (at !== undefined && ts.isParenthesizedExpression(at)) at = at.expression;
+    if (at === undefined) return false;
+    if (ts.isArrowFunction(at) || ts.isFunctionExpression(at)) return true;
+    if (ts.isLiteralExpression(at) || ts.isObjectLiteralExpression(at) || ts.isArrayLiteralExpression(at)) return false;
+    const type = this.checker.getTypeAtLocation(at);
+    return (type.flags & ts.TypeFlags.Any) === 0 && type.getCallSignatures().length > 0;
+  }
+
   /** The constructor that `new Store(..)` calls, if the class writes one. */
   constructorCalled(call: ts.NewExpression): ts.Node | undefined {
     const declaration = this.checker.getResolvedSignature(call)?.declaration;

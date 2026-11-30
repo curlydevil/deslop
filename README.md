@@ -82,6 +82,12 @@ Changed in what is found (the port is the reference; each a tested diff):
 - Functions with no body (interface and abstract methods, `declare`s) can be
   what a forwarder calls; every function written as `const f = (x) => ..` or
   as an arrow property has a body, so it can be a wrapper.
+- A property, a module-level variable or a JavaScript `this.x = ..`
+  initialized to anything the checker can call is a function, written in
+  place or not: `watchDir = watch`, `paste = withBatchedUpdates(async () => ..)`,
+  `const Comp = memo(() => ..)` (the port reads only `=>` and `function` after
+  `=`). A class value, and a value the checker reads as `any`, stay fields
+  and constants.
 - `q.f<T>(x)` and `q.f?.(x)` are calls when judging what follows them.
 - `const { items }: Q = q` takes `items` out as `const { items } = q` does.
 - `true`, `false` and negative numbers are scalars in a type annotation.
