@@ -74,6 +74,22 @@ Changed:
 - A `#private` name is a name: `get items() { return this.#items }` is an
   accessor, as `get items() { return this._items }` is (the port's text read
   `#` as an operator).
+
+Changed in what is found (the port is the reference; each a tested diff):
+
+- A type parameter is a type, and a parameter of a function type in a
+  signature is part of that type, so a generic function can forward a call.
+- Functions with no body (interface and abstract methods, `declare`s) can be
+  what a forwarder calls; every function written as `const f = (x) => ..` or
+  as an arrow property has a body, so it can be a wrapper.
+- `q.f<T>(x)` and `q.f?.(x)` are calls when judging what follows them.
+- `const { items }: Q = q` takes `items` out as `const { items } = q` does.
+- `true`, `false` and negative numbers are scalars in a type annotation.
+- A field is lent whole only to a call or `new`, a spread, `for .. of/in` or
+  the right of `in`; not to `if (..)`, `return (..)` or any other word before
+  a parenthesis.
+- A name from outside the project is a type, a function or a value by what
+  the checker says it is, not by its SCIP descriptor.
 - A directory's `index.ts` (or `.tsx`, `.js`, `.mjs`, ...) declares it, as
   `mod.rs` does: wide-directory reports are located there, and
   shallow-module ones at a package's `src/index.ts`, then a directory's

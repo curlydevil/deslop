@@ -158,23 +158,28 @@ add a test (a `written()` project in `test/frontend/`, or a case in
 if they are still around (they are not after the session: re-clone, see the
 P5 table for commits) to see the misfires go and nothing new appear.
 
-(a) **A property holding a function made any way is a Function.** Today
-`holdsFunction()` (`items.ts`, used for class properties, module consts and
-JS `this.x = ..`) only takes an arrow or function expression written in
-place, so `watchDir = watch` and `paste = withBatchedUpdates(async () => ..)`
-are Fields, and calling them from outside is a field-leak. Change, for
-**class properties** (`classMembers`): no type annotation, an initializer,
-and the checker's type of the initializer has call signatures (not just
-construct signatures: a class value stays a Field) -> Function. Keep a
-property with only a function **type** (`onChange?: (v) => void`, or
-annotated `p: Handler = make()`) a Field: a slot others fill (spec 8.6).
+(a) **Whatever is initialized to a function is a Function** (the user's
+rule: "if it is initialised to a function, it is a function"). Today
+`holdsFunction()` (`items.ts`) only takes an arrow or function expression
+written in place, so `watchDir = watch` and
+`paste = withBatchedUpdates(async () => ..)` are Fields, and calling them
+from outside is a field-leak. Replace it at all three places it is used
+(class properties in `classMembers`, module-level consts, JS `this.x = ..`):
+an initializer whose checker type has call signatures -> Function,
+annotated or not (the port also looks past `p: T =` to the value). Not
+enough: construct signatures only (a class value stays a Field/Constant),
+`any` (an unresolved import: stays as it is, see P5's note on deps).
+Unchanged: a property with no initializer and a function **type**
+(`onChange?: (v) => void`) stays a Field, a slot others fill (spec 8.6).
 `collectItems` already has `compiled`; add the question to `Compiled`
 (`compiler.ts` is the only `ts` importer). Effects to check: such a
-Function has no body for `wrappers.ts` (`definitionOf` returns undefined:
-fine, it is no wrapper), it becomes a holder of the references in its
-initializer, `takesSelf` unless `static`, and shallow-module counts it.
-Module-level consts (`const f = withX(..)`) were not part of the approval:
-leave them Constants unless the user says otherwise.
+Function has no body for `wrappers.ts` (`definitionOf` returns undefined
+for anything but an arrow or function expression: fine, it is no wrapper),
+it becomes a holder of the references in its initializer, `takesSelf`
+unless `static`, and shallow-module counts it as a working function
+(`const Comp = memo(() => ..)` and `forwardRef(..)` components become
+Functions, as they should). Existing tests that pin kinds
+(`test/frontend/model.test.ts`) may move: check each move is this rule.
 
 (b) **A field only tested or compared is read.** `after()` in `access.ts`
 returns Use for everything but writes, so `if (q.items)`, `!q.items`,
@@ -273,7 +278,8 @@ P3:
 - CommonJS `module.exports = { X }` is followed to `X`.
 - String-literal names that resolve (`r["id"]`) are references (Read).
 
-P4 (each chosen on purpose; the first is in README as intended):
+P4 (each chosen on purpose; all confirmed by the user after P5, decision 8,
+and listed in README's differences):
 
 - `#private` names are names in bodies: `get items() { return this.#items }`
   is an accessor, `this.#inner.push(x)` can forward. The port's tokens read
@@ -403,15 +409,13 @@ Tests:
    `@typescript/typescript6`; never add Rust, the port or `scip-typescript`
    to it.
 7. Rule refinements (a), (b), (c) from P5 (Nov 30): approved, see "Next:
-   rule refinements". Deliberate diffs from the port.
+   rule refinements". Deliberate diffs from the port. (a) covers consts and
+   JS `this.x = ..` too: initialized to a function is a function.
+8. P4's deliberate diffs (Nov 30): all confirmed, as none misfired in P5.
 
 ## Open questions for the user
 
-- **P4's deliberate diffs** (above): the user chose "decide after P5". None
-  of them misfired in P5; the `#private` one made a good finding. Propose
-  keeping them all.
-- Module-level consts holding a function made by a call
-  (`const f = withX(..)`): a Function too, like (a)? Not asked yet.
+None.
 
 ## Watch-outs
 
