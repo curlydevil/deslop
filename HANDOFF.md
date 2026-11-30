@@ -1,7 +1,8 @@
 # deslop - handoff
 
 Context for the next agent. Read this first, then
-`deslop-spec/09-implementation-plan.md` (the plan; P5 is next).
+`deslop-spec/09-implementation-plan.md` (the plan; P5 is next, changed:
+see "P5 in practice").
 This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
 each session.
 
@@ -60,32 +61,41 @@ and `grep` the device copy after committing.
 | P2 output, allowlist, CLI (spec 01) | done | golden pictures/JSON/SARIF/allowlist/args |
 | P3 TS frontend I: projects, Program, module tree, items, references | done | `ts_module_cycle` (5), `ts_tangle` (6), `ts_small_types`, `js_module_cycle`, layout padding |
 | P4 TS frontend II: access, scalars/data, wrappers | done | `ts_field_leak` (10), `ts_shallow` (4), `ts_clean` exit 0, both inline cases, `js_field_leak` (3), monorepo TS part |
-| **P5** parity harness vs the port | **next** | zero key diffs on fixtures; real-repo diffs classified |
+| **P5** real-repo review (replaces the port comparison, decision 6) | **next** | 2-3 real TS repos run; every finding classified; our bugs fixed |
 | P6 monorepos, edge cases, perf | | monorepo fixture (TS part); a timing on a big repo |
 | P7 skill | | runs end to end on a sample repo from a clean install |
 
 Every TS/JS expectation of the port's `tests/languages.rs` now passes by key
-(`test/e2e/structure.test.ts`, `test/e2e/fields.test.ts`), so P5's fixture
-gate is about running the port itself and comparing; its real value is the
-real-repo diffs.
+(`test/e2e/structure.test.ts`, `test/e2e/fields.test.ts`). That is the
+parity gate; the port itself is not run (decision 6).
 
 ## P5 in practice
 
-Plan (spec 09): install the port and `scip-typescript` in a scratch dir, run
-both tools on the fixtures and on 2-3 real open-source TS repos of different
-shapes (a library, a React app, a Node service), diff the keys
-(`--update-allow` files are the easy diff), classify each diff as our bug,
-port quirk, or intended, and record the classification (a P5 section here,
-and README's differences list for the intended ones).
+The plan's P5 was to build the port (Rust, `cargo`) and `scip-typescript`
+and diff keys with it. **Dropped (decision 6)**: the port has no prebuilt
+binaries (Bor4brn's fork has no releases; the original's binaries only check
+Rust), and Rust was only ever needed for that comparison, never for the
+product. Instead, judge the findings on real code:
 
-- The VM has no Rust toolchain, but `sh.rustup.rs`, `static.rust-lang.org`
-  and the npm registry answered from it (Nov 30). `cargo install --path
-  ../deslop-please-port` after rustup; `npm i -g @sourcegraph/scip-typescript`
-  (or into a scratch prefix). The port's README lists its indexers.
-- `$HOME` outside `mnt/` on the VM does not survive the session: build the
-  port somewhere it can be found again, or plan to rebuild.
-- Expect the diffs listed under "Where P3 and P4 may differ" below; anything
-  else is new.
+1. Ask the user which repos to use; if none, pick 2-3 well-known
+   open-source TS repos of different shapes: a library, a React app, a Node
+   service (one plain-JS one is a bonus). Clone them on the VM outside
+   `mnt/` (they don't need to survive the session) with `git clone --depth 1`.
+2. `npm ci`/`npm install` in each only if its tsconfig needs types from
+   `node_modules` to resolve; deslop itself needs nothing installed there.
+3. Run `node <deslop>/build/src/cli/main.js` (text, and `--json`) in each.
+   Record the run time too (P6 wants a timing on a big repo).
+4. For each finding, read the code it points at and classify it: a real
+   finding, a false alarm (our bug, or a deliberate rule that misfires), or
+   noise. Also skim for obvious leaks or cycles it missed.
+5. Fix our bugs with a test each (a small `written()` project in
+   `test/frontend/` or `test/e2e/`). For a deliberate rule that misfires,
+   ask the user before changing it (decision 2: port parity first).
+6. Write the results here (repos and commits, counts per lint, each
+   classification) and anything intended into README's differences list.
+
+The diffs listed under "Where P3 and P4 may differ" are the first suspects
+when a finding looks wrong.
 
 ## How P3 works
 
@@ -148,7 +158,7 @@ and README's differences list for the intended ones).
   sample projects; `access.test.ts` and `forwarders.test.ts` unit-test the
   rest.
 
-## Where P3 and P4 may differ from the port (classify in P5)
+## Where P3 and P4 may differ from the port (check against real code in P5)
 
 P3:
 
@@ -284,10 +294,17 @@ Tests:
    is the shared vocabulary (spec 02), and the original passes only because
    its Rust builder lives inside `model`. Don't move the frontend into
    `model` to hide it, and don't trim `Tree` just for the lint.
+6. No Rust, anywhere (Nov 30): the port is not built or run. Parity is the
+   port's own TS/JS test expectations, which all pass; P5 is a review of
+   findings on real repos. The product needs only Node and
+   `@typescript/typescript6`; never add Rust, the port or `scip-typescript`
+   to it.
 
 ## Open questions for the user
 
-- **P4's deliberate diffs** (above): confirm, or ask for parity on any.
+- **P4's deliberate diffs** (above): asked on Nov 30, not answered yet;
+  confirm, or ask for parity on any.
+- **P5 repos**: asked whether the user has repos in mind; not answered yet.
 - **Git identity**: the VM has none; commits so far are `Denys <denys@localhost>`.
   Ask for the real name/email and amend.
 - **wide-directory location in TS**: it looks for Rust's

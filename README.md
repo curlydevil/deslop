@@ -14,7 +14,7 @@ lints, built on the TypeScript compiler API. Spec and plan: `../deslop-spec/`.
 | P2 | output, allowlist, CLI (spec 01) | done |
 | P3 | TypeScript frontend I: projects, modules, items, references (spec 08) | done |
 | P4 | TypeScript frontend II: field access, scalars, wrappers (spec 08) | done |
-| P5 | parity harness vs the port | next |
+| P5 | review of findings on real repos (the port is not run: no Rust) | next |
 | P6-P7 | monorepos, skill | |
 
 ## Develop
