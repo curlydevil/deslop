@@ -122,14 +122,16 @@ Also seen, all port parity:
 
 - `if (q.items)`, `!q.items`, comparisons: a non-scalar field tested for
   truth is a Use, so a leak (the port's tokens took `if (` as lending whole,
-  which only helps plain data).
+  which only helps plain data). **Changed in P5b (b)**: now a Read.
 - `q.items[i]` is a Write (spec: indexing writes), so reading by index is a
   leak.
 - Names that do not resolve vanish from wrapper bodies, as they do from
   SCIP: without `node_modules`, `resume(n) { return this.getQueue(n).resume() }`
   is a forwarder (immich: 86 forwarders without deps, 60 with). With deps
   installed only two shallow counts moved; the findings were the same.
-  The skill (P7) should say so, or install deps first.
+  The skill (P7) should say so, or install deps first. Since P5b (a) the
+  same goes for function-valued properties: `watchDir = watch` is a
+  Function only when the checker can read `watch` (see "P5b results").
 - `new Sub()` of a class without its own constructor references the base
   class's constructor (immich `BaseHWConfig::<constructor>` in a tangle
   note). True to what runs; whether scip-typescript does it is unverified.
@@ -196,6 +198,23 @@ diffed by `--update-allow` keys and text):
 - (b) moved no count on these repos; its path through `judge` past a call is
   pinned end to end by `if (get().held)` in the (c) test.
 - Timings unchanged (excalidraw 10.3 s, immich 4.5 s).
+
+How the re-run was done (reuse it for P6 and after any rule change):
+
+- Clone at the exact commit (short SHAs work this way; `--depth 1` gives
+  only HEAD): `git clone -q --filter=blob:none --no-checkout <url> <dir> &&
+  git -C <dir> checkout -q <sha>`. Outside `mnt/` (`$HOME/p5`); gone with
+  the session.
+- Old build beside the new: `git archive <sha> | tar -x -C $HOME/old`,
+  `ln -s <deslop>/node_modules $HOME/old/node_modules`, `npx tsc6 -p
+  tsconfig.json` there.
+- Run each build from the repo dir with `--update-allow <file>` (the keys)
+  and plain (the text), then `diff` the sorted keys and the texts.
+- To see one item's kind or a type quickly: a few lines of `.mjs` that
+  import `build/src/frontend/ts/load.js` (`loadProjects(cwd, undefined)[0]
+  .model().items`), or `scripts/inspect.mjs`. Adding a package's types to a
+  scratch dir: `npm i @types/node@26` there, then symlink it into the
+  repo's `node_modules/@types/` (and into its tsconfig's `types`, if set).
 
 Seen while checking (a): with `@types/react` 19 installed,
 `const Ctx = React.createContext(..)` is a Function too, since React 19's
