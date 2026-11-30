@@ -3,8 +3,8 @@
 Context for the next agent. Read this first, then
 `deslop-spec/09-implementation-plan.md` (the plan; P0-P7 are done; P5 was
 changed, see "P5 results"; P5b and P6b added rule refinements the user
-approved). What is left: the user pushes the repo to GitHub, then the
-skill is checked from there and saved (see "Next").
+approved). Published at https://github.com/curlydevil/deslop (tag
+`v0.1.0`); the skill is saved from a card (see "Next").
 This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
 each session.
 
@@ -47,7 +47,7 @@ and `grep` the device copy after committing.
 | `deslop-spec/` | spec written from both: `README`, `01`-`08` spec, `09` plan |
 | `deslop/` | the implementation (git repo, branch `main`) |
 
-## State: P0-P7 done; delivery: push to GitHub, then save the skill
+## State: P0-P7 done; published on GitHub
 
 `git log --oneline` for the commits; one per phase, plus handoff updates.
 
@@ -384,18 +384,20 @@ skill and an empty npm cache:
 
 ## Next
 
-Delivery (decision 11): a public GitHub repo, `curlydevil/deslop`.
+Delivery (decision 11) is done (Nov 30):
 
-1. The user creates the empty public repo and pushes `main` and tag
-   `v0.1.0` (`git remote add origin https://github.com/curlydevil/deslop.git
-   && git push -u origin main --tags`). Not done from here: no GitHub
-   account is linked to these sessions, and publishing is the user's step.
-2. Check the fetch from GitHub itself: in a fresh cloud container, run the
-   two lines under "Getting the tool" in `skill/SKILL.md`, then the
-   launcher on ky (4 findings).
-3. The user saves the skill from the `propose_skills` card (its body is
-   `skill/SKILL.md`). For Claude Code on the Mac, a symlink works too
-   (README, "The skill").
+- The repo `curlydevil/deslop` was created public in the built-in browser
+  (the user signed in there), and `main` + `v0.1.0` pushed from the VM with
+  a temporary write deploy key, deleted right after (user-approved). The
+  remote is `git@github.com:curlydevil/deslop.git`; push from the Mac with
+  the user's own SSH key (the VM has none).
+- The fetch in `skill/SKILL.md` was run against GitHub in a fresh cloud
+  container: 5.5 s to clone and build, ky's 4 findings, SARIF's
+  `informationUri` is the repo.
+- The skill card was shown to the user (body = `skill/SKILL.md`).
+
+Ideas, none asked for: a CI workflow (tests, self-lint, `npm run skill`);
+a `--workspace` mode for cross-package findings (decision 1).
 
 Releasing a new version: README, "The skill".
 
