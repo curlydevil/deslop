@@ -51,7 +51,7 @@ export function buildModel(project: Detected, parsed: Parsed): Model {
   if (units.length === 0 && paths.length > 0) {
     throw new Unreadable(
       `${describe(project)}: the compiler read none of its ${paths.length} source files; ` +
-        'check that its tsconfig.json includes them',
+        `check that its ${compiled.configName ?? 'tsconfig.json'} includes them`,
     );
   }
   const items = collectItems(units, compiled);

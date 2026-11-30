@@ -6,7 +6,7 @@
 // tree, through `ts`.
 
 import { existsSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 
 import ts from '@typescript/typescript6';
 
@@ -45,6 +45,12 @@ export class Parsed {
   }
 }
 
+const TSCONFIG = 'tsconfig.json';
+const JSCONFIG = 'jsconfig.json';
+
+/** How JavaScript is read when no config says otherwise. */
+const SCRIPTS: ts.CompilerOptions = { allowJs: true, jsx: ts.JsxEmit.Preserve };
+
 /** One program of a project's, and the checker that answers for the files it owns. */
 interface Part {
   program: ts.Program;
@@ -57,12 +63,17 @@ export class Compiled {
     private readonly parts: readonly Part[],
     /** By file: the part that answers for it, the first whose config includes it, else the first that read it. */
     private readonly owners: ReadonlyMap<ts.SourceFile, Part>,
+    /** The project's own config, `tsconfig.json` or `jsconfig.json`, if it has one. */
+    readonly configName: string | undefined,
   ) {}
 
   /**
    * The programs of the project at `root`, an absolute path: what its own
-   * `tsconfig.json` says, or else its `files` with JavaScript allowed, as
-   * `tsc` would read them. Nothing is written, into the project or anywhere.
+   * `tsconfig.json` says, or else its `jsconfig.json` with JavaScript
+   * allowed, or else its `files` with JavaScript allowed, as `tsc` and
+   * editors would read them. Nothing is written, into the project or
+   * anywhere. (The port reads no `jsconfig.json`, so a JavaScript project's
+   * `paths` went unresolved.)
    *
    * A `tsconfig.json` may name others by `references`, each with options of
    * its own, as Vite's `{"files": [], "references": [..]}` does: each config
@@ -71,19 +82,15 @@ export class Compiled {
    * through `parsed`, so a declaration is one node to all of them.
    */
   static compile(root: string, files: readonly string[], describe: string, parsed: Parsed): Compiled {
-    const config = join(root, 'tsconfig.json');
+    const own = [TSCONFIG, JSCONFIG].map((name) => join(root, name)).find((path) => existsSync(path));
     const configs: ts.ParsedCommandLine[] = [];
-    if (existsSync(config)) {
+    if (own !== undefined) {
       const ours = new Set(files.map(normalized));
-      readConfigs(config, root, describe, new Set(), (parsed) => {
-        if (parsed.fileNames.some((file) => ours.has(normalized(file)))) configs.push(parsed);
+      readConfigs(own, root, describe, new Set(), (config) => {
+        if (config.fileNames.some((file) => ours.has(normalized(file)))) configs.push(config);
       });
     } else {
-      configs.push({
-        fileNames: [...files],
-        options: { allowJs: true, checkJs: false, noEmit: true, jsx: ts.JsxEmit.Preserve },
-        errors: [],
-      });
+      configs.push({ fileNames: [...files], options: { ...SCRIPTS, checkJs: false }, errors: [] });
     }
     const parts = configs.map((config): Part => {
       const options = { ...config.options, noEmit: true };
@@ -100,7 +107,7 @@ export class Compiled {
     for (const part of parts) {
       for (const source of part.program.getSourceFiles()) if (!owners.has(source)) owners.set(source, part);
     }
-    return new Compiled(parts, owners);
+    return new Compiled(parts, owners, own === undefined ? undefined : basename(own));
   }
 
   /** The file at `path`, absolute, if a program read it. */
@@ -255,7 +262,9 @@ function readConfigs(
   if (read.error !== undefined) {
     throw new ToolError(`${describe}: ${ts.flattenDiagnosticMessageText(read.error.messageText, '\n')}`);
   }
-  const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, dirname(path), undefined, path);
+  // What a `jsconfig.json` leaves unsaid is said for JavaScript, as editors read it.
+  const defaults = basename(path) === JSCONFIG ? { ...SCRIPTS } : undefined;
+  const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, dirname(path), defaults, path);
   for (const reference of parsed.projectReferences ?? []) {
     const referenced = ts.resolveProjectReferencePath(reference);
     const below = relative(root, referenced);

@@ -192,3 +192,16 @@ test('a cycle through a default export with no name of its own is found', () => 
   });
   assert.deepEqual(keys(root), ['module-cycle app::card,app::page', 'tangle app::card::default,app::page::page']);
 });
+
+test("with no tsconfig.json, a jsconfig.json's options are read, with JavaScript allowed", () => {
+  const root = written('jsconfig', {
+    'package.json': '{"name":"app"}',
+    // Create React App's absolute imports: `ui/card` is `src/ui/card.js`.
+    'jsconfig.json': '{"compilerOptions":{"baseUrl":"src"},"include":["src"]}',
+    'src/lib/render.js': 'import { Card } from "ui/card";\nexport function render() { return <Card />; }\n',
+    'src/ui/card.js': 'import { render } from "lib/render";\nexport function Card() { return render(); }\n',
+  });
+  assert.deepEqual(keys(root), ['module-cycle app::lib,app::ui']);
+  write(root, 'jsconfig.json', '{"include":["lib"]}');
+  assert.match(deslop(root).stderr, /read none of its 2 source files; check that its jsconfig\.json includes them\n$/u);
+});

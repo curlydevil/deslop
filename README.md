@@ -68,7 +68,8 @@ Changed:
 - Only TypeScript and JavaScript projects are looked for, so finding none says
   `<dir>: no package.json or tsconfig.json with sources below it`; a project
   whose `tsconfig.json` leaves out all its files says `<project>: the compiler
-  read none of its <n> source files; check that its tsconfig.json includes them`.
+  read none of its <n> source files; check that its tsconfig.json includes them`
+  (`jsconfig.json`, when that is what it has).
   Found among other projects (no `--language`), such a project is skipped
   with `deslop: warning: not checked: <that message>`, as the port skips one
   whose indexer is missing: a monorepo's root whose `tsconfig.json` names only
@@ -97,6 +98,10 @@ Changed in what is found (the port is the reference; each a tested diff):
   no members inside a type argument, so `get().shift` reached into a
   non-item). Only `Readonly`; `Partial`, `Required` and intersections give
   none, as before.
+- With no `tsconfig.json`, a project's `jsconfig.json` is read, with
+  JavaScript allowed, as editors read it: its `paths` and `baseUrl` (Create
+  React App's absolute imports, Next.js aliases) resolve. The port reads
+  only `tsconfig.json`, so ties through them went unseen.
 - A default export with no name of its own is an item named `default`, as
   its importers call it: `export default function () {}` (a function),
   `export default class {}` (a type, with its members), and `export default`
