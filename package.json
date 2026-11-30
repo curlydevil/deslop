@@ -15,7 +15,8 @@
     "build": "tsc6 -p tsconfig.json",
     "test": "npm run build && node --test --test-reporter=spec \"build/test/**/*.test.js\"",
     "lint": "npm run build && node build/src/cli/main.js --allow deslop.allow",
-    "clean": "node -e \"require('node:fs').rmSync('build',{recursive:true,force:true})\""
+    "clean": "node -e \"require('node:fs').rmSync('build',{recursive:true,force:true})\"",
+    "skill": "npm run clean && npm run build && node scripts/skill.mjs"
   },
   "dependencies": {
     "@typescript/typescript6": "6.0.2"

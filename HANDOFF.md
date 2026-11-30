@@ -1,9 +1,9 @@
 # deslop - handoff
 
 Context for the next agent. Read this first, then
-`deslop-spec/09-implementation-plan.md` (the plan; next is P7, the skill; P5
-was changed, see "P5 results"; P5b and P6b added rule refinements the user
-approved).
+`deslop-spec/09-implementation-plan.md` (the plan; P0-P7 are done; P5 was
+changed, see "P5 results"; P5b and P6b added rule refinements the user
+approved). What is left: how the skill reaches the user (see "Next").
 This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
 each session.
 
@@ -27,8 +27,8 @@ instead of typographic dashes.
    `rm -rf build` needs it. Without it, a failed git command leaves
    `.git/index.lock` behind; remove it (after `pgrep git` shows nothing).
 3. `cd $HOME/mnt/cowork/deslop && rm -rf build && npm test && npm run lint`:
-   132 tests green, `deslop: ok`.
-4. Do "Next: P7" (below). After each step, update this file, README (status
+   132 tests green, `deslop: ok`. `npm run skill` builds the skill's runtime.
+4. Do "Next" (below). After each step, update this file, README (status
    table, differences), and commit.
 
 Editing: either edit in place on the VM (`python3` read-modify-write in
@@ -46,7 +46,7 @@ and `grep` the device copy after committing.
 | `deslop-spec/` | spec written from both: `README`, `01`-`08` spec, `09` plan |
 | `deslop/` | the implementation (git repo, branch `main`) |
 
-## State: P0-P6b done; P7 next
+## State: P0-P7 done; delivery of the skill open
 
 `git log --oneline` for the commits; one per phase, plus handoff updates.
 
@@ -67,7 +67,7 @@ and `grep` the device copy after committing.
 | P5b rule refinements (a)-(c), approved Nov 30 | done | each with a test; the 3 P5 misfires gone; README differences |
 | P6 monorepos, edge cases, perf | done | monorepo fixture (TS part, since P4); timings below ("P6 results") |
 | P6b two refinements from P6, approved Nov 30 | done | each with a test; README differences |
-| **P7** skill | **next** | runs end to end on a sample repo from a clean install |
+| P7 skill | done | runs end to end on a sample repo from a clean install (ky, VM and cloud container) |
 
 Every TS/JS expectation of the port's `tests/languages.rs` now passes by key
 (`test/e2e/structure.test.ts`, `test/e2e/fields.test.ts`). That is the
@@ -323,24 +323,66 @@ difference and a test:
   `structure.test.ts` "with no tsconfig.json, a jsconfig.json's ...". No
   P5 repo has one.
 
-## Next: P7 (plan 09)
+## P7 results (Nov 30)
 
-The skill: `skill/` with `SKILL.md`, `references/` (lint explanations and
-known limits, from spec 04 and 8.11 plus what P5/P6 found), the built
-`dist/`; first run installs `@typescript/typescript6` with `npm ci` from a
-lockfile (decision 3). Workflow in the plan (run `deslop --json`, summarise
-by lint, explain each finding with a holistic fix and a before/after
-diagram, apply only after the user agrees, rerun, offer `--update-allow` as
-a baseline for legacy code). Things P5/P6 say the skill should tell:
+The skill lives in `skill/` (see README, "The skill"):
 
-- Install the project's dependencies first if it can (`npm ci`): without
-  them names from packages are `any`, so wrappers and function-valued
-  properties are judged with less (P5, P5b (a)).
-- In a monorepo run from the root, each package is its own project; a root
-  whose tsconfig names only the packages is skipped with a warning.
-- Gate: runs end to end on a sample repo from a clean install. To deliver
-  it, the user saves it from a `propose_skills` card (don't hand over a
-  SKILL.md file).
+- `SKILL.md`: the plan's workflow (run `--json`, summarise by lint,
+  explain each chosen finding with its text picture, the code at its sites,
+  a holistic fix and an ASCII before/after diagram, apply only when agreed,
+  typecheck and tests, rerun scoped then whole, offer `--update-allow` as a
+  baseline), plus what P5/P6 said to tell: install the project's deps first
+  (ask: it runs install scripts), monorepo roots and `warning: not checked`,
+  scopes are full module names (`ky::source::types`; a bare `types` is "no
+  such package or module").
+- `references/lints.md` (cut from spec 04 and 8.8: vocabulary, each lint's
+  rule, how to read its report, "Fix" and "Not a fix") and
+  `references/limits.md` (8.11 plus what P5/P6 found: what is read, blind
+  spots, costs, what reviews of real code found).
+- `scripts/deslop.mjs`, the launcher, and `skill/dist/` (gitignored), built
+  by `npm run skill` (`scripts/skill.mjs`): `build/src/**/*.js` without
+  source maps, `NOTICE`, a manifest with only the runtime dependency and a
+  lockfile cut from the root one (dev entries dropped; `typescript` stays
+  6.0.3). The runtime keeps the `build/src/` shape because `tool.js` reads
+  `../../package.json`.
+- Launcher order: `dist/` ready -> use it; cache copy ready -> refresh its
+  `build/` and use it; `dist/` writable -> `npm ci` there (quiet), on failure
+  one line and fall through; copy to `~/.cache/deslop-skill/<hash of
+  package.json + lock>` (`$XDG_CACHE_HOME`) and `npm ci` there, or exit 2.
+  Readiness is a `node_modules/.deslop-installed` stamp. npm runs with
+  `--omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifier`,
+  its stdout sent to stderr so `--json` stays clean; then `main.js` is
+  imported (same `process.argv`, same exit code).
+
+Gate (Nov 30), ky at `3541888`, no `node_modules`, a fresh copy of the
+skill and an empty npm cache:
+
+- VM: first run 1.3 s with the install, then 0.3 s to start; the same 4
+  findings as P5. Workflow followed: the `ky::source::types` cycle (hooks,
+  options, retry); its cheapest tie was `retry` -> `options` by `HttpMethod`;
+  moved `HttpMethod`/`RequestHttpMethod` into a new `types/method.ts`
+  (`options` re-exports them); `tsc6 --noEmit` 2 errors before and after
+  (missing deps); rerun: the circle is `hooks, options` now. Baseline:
+  `--update-allow` before the fix (4 entries), `--allow` after it `deslop:
+  ok` (a shrunk circle stays allowed); a new tie growing the circle to 4
+  modules fails. `--sarif` 4 results.
+- Cloud container (Node 22.23.5): 3.4 s with the install, same 4 findings.
+  It runs as root, so a read-only skill folder is still written: that is
+  why the launcher falls back to the cache when `npm ci` fails in place.
+- Launcher paths checked on the VM: in place; read-only folder (cache);
+  folder that looks writable but fails (one line, cache; next run straight
+  to the cache); no npm on `PATH` (`could not run npm`, exit 2). Two bugs
+  found and fixed on the way: `cpSync` kept read-only modes in the cache
+  copy (now files are written fresh), and a failed in-place install was
+  retried, with npm's errors, on every run.
+
+## Next
+
+Delivery of the skill: the user's call (see "Open questions"). The
+`propose_skills` card saves only a `SKILL.md`, but this skill needs its
+folder (`dist/`, `references/`, `scripts/`) beside it. Whatever route is
+chosen, rebuild with `npm run skill` first; `skill/dist/` must exist in what
+is delivered.
 
 ## How P3 works
 
@@ -477,6 +519,7 @@ functions compute `+ 1` to keep their tangle.
 | `frontend/ts/tests.ts` | test file/module names |
 | `frontend/ts/build.ts`, `load.ts` | the model of one project (copies, wrappers, lent reads); the `Loader` wired into `cli/main.ts`, one `Parsed` per run |
 | `tool.ts` | `TOOL='deslop'`, `VERSION`, `ToolError` (exit 2) |
+| `../skill/` | the skill: `SKILL.md`, `references/`, `scripts/deslop.mjs` (launcher); `dist/` built by `../scripts/skill.mjs` |
 | `order.ts`, `paths.ts` | sort helpers, `withSlashes` |
 
 Tests:
@@ -562,7 +605,9 @@ Tests:
 
 ## Open questions for the user
 
-None (Nov 30). The three asked so far are decisions 9 and 10.
+- (Nov 30) How the skill reaches Claude: the account-skill card holds only
+  `SKILL.md`, and the skill needs its runtime folder. Asked after P7; see
+  the answer in decision 11 once given.
 
 ## Watch-outs
 
@@ -584,6 +629,12 @@ None (Nov 30). The three asked so far are decisions 9 and 10.
 - `rm -rf build` (before every test run) deletes anything else in `build/`:
   keep scratch scripts in `$HOME/scratch`, importing `<deslop>/build/src/..`
   by absolute path.
+- `npm run skill` deletes `skill/dist/`, its `node_modules` too (the next
+  launcher run reinstalls, about a second). A `package.json` inside `skill/`
+  would make a nested project in the self-lint; that is why the runtime's
+  manifest sits in `dist/`, which detection skips.
+- The cloud container runs as root: permission bits don't stop writes there,
+  so test read-only behaviour on the VM.
 - The self-lint runs the new code on itself: a public array that another
   module indexes is a field-leak (P4 made `Items` keep its arrays behind
   methods for that reason).

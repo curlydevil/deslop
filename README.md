@@ -17,7 +17,7 @@ lints, built on the TypeScript compiler API. Spec and plan: `../deslop-spec/`.
 | P5 | review of findings on real repos (the port is not run: no Rust) | done |
 | P5b | three rule refinements from P5 (approved; see HANDOFF.md) | done |
 | P6 | monorepos, edge cases, performance | done |
-| P7 | the skill | next |
+| P7 | the skill (`skill/`, `npm run skill`; see below) | done |
 
 ## Develop
 
@@ -25,6 +25,7 @@ lints, built on the TypeScript compiler API. Spec and plan: `../deslop-spec/`.
 npm install
 npm test        # builds with tsc6, then runs node:test
 npm run lint    # deslop on its own source, with deslop.allow
+npm run skill   # clean build, then the skill's runtime in skill/dist/
 ```
 
 `deslop.allow` holds one entry on purpose: `shallow-module deslop::model`.
@@ -34,6 +35,26 @@ builder lives inside `model`, which ours keeps in `src/frontend/ts/`.
 
 Runtime dependency: `@typescript/typescript6` (Microsoft; TS 7.0 ships no JS
 compiler API). Dev dependency: `@types/node`.
+
+## The skill
+
+`skill/` is the Claude skill: `SKILL.md` (the workflow: run, summarise by
+lint, explain each finding with a holistic fix and a before/after diagram,
+apply only when agreed, rerun, offer a baseline), `references/lints.md` and
+`references/limits.md`, and `scripts/deslop.mjs`, the launcher it runs.
+
+`npm run skill` writes `skill/dist/` (gitignored): the compiled sources
+under `build/src/`, `NOTICE`, and a `package.json` and `package-lock.json`
+cut from the repository's (development dependencies dropped), so the
+skill's `npm ci` installs exactly the `typescript` the tests ran with
+(`@typescript/typescript6` asks for `typescript@^6`, a range).
+
+The launcher needs Node 22+ and npm. Its first run installs into
+`skill/dist/node_modules`, or, when the skill's folder is read-only or the
+install fails there, into a copy in `~/.cache/deslop-skill/<hash>`
+(`$XDG_CACHE_HOME` if set). npm's output goes to stderr, so `--json` stays
+clean. To use it with Claude Code on this machine:
+`ln -s "$PWD/skill" ~/.claude/skills/deslop`.
 
 ## Layout
 
@@ -49,7 +70,8 @@ test/unit/    model-level cases, ported from the original's tests
 test/frontend/  detection, module names, items, references, field access and wrappers of sample projects
 test/e2e/     the port's TS/JS fixture cases, run in-process
 test/fixtures, test/variants   TS/JS fixtures from the port (see NOTICE)
-scripts/      review helpers: what the frontend makes of a project, import cycles
+scripts/      review helpers (what the frontend makes of a project, import cycles); skill.mjs assembles skill/dist/
+skill/        the Claude skill: SKILL.md, references/, scripts/deslop.mjs (launcher)
 ```
 
 ## Differences from the original's output
