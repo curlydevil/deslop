@@ -134,7 +134,8 @@ function definitionOf(items: Items, function_: ItemId): Definition | undefined {
     const after = (declaration.typeParameters ?? declaration.parameters).pos;
     return { declaration, function: declaration, after, source };
   }
-  // `get = <T>(path: string) => ..`, `const f = () => ..`, JavaScript's `this.onDrain = () => ..`.
+  // `get = <T>(path: string) => ..`, `const f = () => ..`, JavaScript's `this.onDrain = () => ..`,
+  // `export default () => ..`.
   let value: ts.Expression | undefined;
   let after: number;
   if (ts.isPropertyDeclaration(declaration) || ts.isVariableDeclaration(declaration)) {
@@ -143,6 +144,10 @@ function definitionOf(items: Items, function_: ItemId): Definition | undefined {
   } else if (ts.isBinaryExpression(declaration)) {
     value = declaration.right;
     after = declaration.left.end;
+  } else if (ts.isExportAssignment(declaration)) {
+    // `export default (x) => ..`: nothing names it but its importers.
+    value = declaration.expression;
+    after = declaration.expression.pos;
   } else {
     return undefined;
   }

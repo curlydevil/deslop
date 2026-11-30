@@ -97,6 +97,14 @@ Changed in what is found (the port is the reference; each a tested diff):
   no members inside a type argument, so `get().shift` reached into a
   non-item). Only `Readonly`; `Partial`, `Required` and intersections give
   none, as before.
+- A default export with no name of its own is an item named `default`, as
+  its importers call it: `export default function () {}` (a function),
+  `export default class {}` (a type, with its members), and `export default`
+  of any value but a name, `memo(Foo)`, `connect(..)(Comp)`, `{ .. }` (a
+  function if the checker can call it, else a constant). The port, through
+  scip-typescript, gives them no symbol, so `import Card from "./card"` tied
+  nothing to `card` and cycles through such exports went unseen.
+  `export default foo` still only names `foo`.
 - `q.f<T>(x)` and `q.f?.(x)` are calls when judging what follows them.
 - `const { items }: Q = q` takes `items` out as `const { items } = q` does.
 - `true`, `false` and negative numbers are scalars in a type annotation.

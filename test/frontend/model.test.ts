@@ -123,8 +123,10 @@ test('declarations are items by their kind, each after what it is written for', 
     'f Function -',
     'f2 Function -',
     'g Function -',
-    // Not `{ k }`, a namespace's, or an anonymous default class.
+    // Not `{ k }`, or a namespace's.
     'h Constant -',
+    // What has no name of its own is what importers call it.
+    'default Type -',
     'q Constant -',
     'x Constant -',
     'r Constant -',
@@ -437,4 +439,63 @@ test('merged declarations, default exports, `export =`, `paths` and JSX', () => 
     'src/ui/Button.tsx:2 Button -> ButtonProps',
     'src/ui/Button.tsx:2 Button -> ButtonProps::label',
   ]);
+});
+
+test('a default export with no name of its own is `default`, as its importers call it', () => {
+  const built = model(
+    written('frontend-defaults', {
+      'package.json': '{"name":"defaults"}',
+      'src/fn.ts': text(['import { both } from "./use";', 'export default function () { return both(); }']),
+      'src/klass.ts': text(['export default class { size = 1; grow(): void {} }']),
+      'src/arrow.ts': text(['export default (x: number) => x + 1;']),
+      'src/memo.ts': text([
+        'function memo<T>(f: T): T { return f; }',
+        'export default memo(function Card() { return 1; });',
+      ]),
+      'src/object.ts': text(['export default { title: "x" };']),
+      // A name is only that name's: `named`, not a `default` of its own.
+      'src/named.ts': text(['const named = 1;', 'export default named;']),
+      'src/use.ts': text([
+        'import fn from "./fn";',
+        'import Klass from "./klass";',
+        'import arrow from "./arrow";',
+        'import Card from "./memo";',
+        'import story from "./object";',
+        'import named from "./named";',
+        'export function both(): number {',
+        '  return fn() + new Klass().size + arrow(1) + Card() + story.title.length + named;',
+        '}',
+      ]),
+    }),
+  );
+  assert.deepEqual(items(built), [
+    'default Function -',
+    'default Function -',
+    'default Type -',
+    'default::size Field default',
+    'default::grow Function default self',
+    'memo Function -',
+    'default Function -',
+    'named Constant -',
+    'default Constant -',
+    'both Function -',
+  ]);
+  assert.deepEqual(references(built), [
+    'src/fn.ts:2 default -> both',
+    'src/memo.ts:2 default -> memo',
+    'src/named.ts:2 - -> named',
+    'src/use.ts:8 both -> default',
+    'src/use.ts:8 both -> default',
+    'src/use.ts:8 both -> default::size',
+    'src/use.ts:8 both -> default',
+    'src/use.ts:8 both -> default',
+    'src/use.ts:8 both -> default',
+    'src/use.ts:8 both -> named',
+  ]);
+  // `export default (x) => ..` has a body, as `const f = (x) => ..` has; the anonymous function forwards.
+  const name = (item: number) => `${built.files[built.items[item]!.file!]!.path} ${built.items[item]!.name}`;
+  assert.deepEqual(
+    [...built.wrappers].map(([item, wrapper]) => `${name(item)} ${wrapper.kind}`),
+    ['src/fn.ts default Forwarder'],
+  );
 });

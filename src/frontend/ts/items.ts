@@ -150,8 +150,9 @@ class Walk {
   ) {}
 
   statement(node: ts.Statement): void {
-    if (ts.isClassDeclaration(node) && node.name !== undefined) {
-      const type = this.top(node, 'Type', node.name, '#');
+    if (ts.isClassDeclaration(node)) {
+      // Only `export default class { .. }` has no name: it is `default`, as its importers know it.
+      const type = this.top(node, 'Type', node.name ?? DEFAULT, '#');
       this.classMembers(node, type);
     } else if (ts.isInterfaceDeclaration(node)) {
       const type = this.top(node, 'Type', node.name, '#');
@@ -171,8 +172,13 @@ class Walk {
     } else if (ts.isEnumDeclaration(node)) {
       const type = this.top(node, 'Type', node.name, '#');
       for (const member of node.members) this.member(member, 'Variant', this.text(member.name), '.', type);
-    } else if (ts.isFunctionDeclaration(node) && node.name !== undefined) {
-      this.top(node, 'Function', node.name, '().');
+    } else if (ts.isFunctionDeclaration(node)) {
+      this.top(node, 'Function', node.name ?? DEFAULT, '().');
+    } else if (ts.isExportAssignment(node) && !node.isExportEquals && !isEntityName(node.expression)) {
+      // `export default memo(Foo)`, `export default { .. }`: a value named `default`. (`export
+      // default foo` only names `foo`, which its importers name through it.)
+      const kind = this.compiled.holdsFunction(node.expression) ? 'Function' : 'Constant';
+      this.top(node, kind, DEFAULT, kind === 'Function' ? '().' : '.');
     } else if (ts.isVariableStatement(node)) {
       for (const declaration of node.declarationList.declarations) {
         // `const { a } = ..` declares no one item; `require` is an import.
@@ -277,8 +283,8 @@ class Walk {
   }
 
   /** A module-level item. */
-  private top(node: ts.Node, kind: ItemKind, name: ts.Node, suffix: string): ItemId {
-    const text = this.text(name);
+  private top(node: ts.Node, kind: ItemKind, name: ts.Node | string, suffix: string): ItemId {
+    const text = typeof name === 'string' ? name : this.text(name);
     return this.items.add(node, this.unit, kind, text, `${this.unit.path}/${text}${suffix}`, undefined);
   }
 
@@ -299,6 +305,15 @@ class Walk {
   private text(name: ts.Node): string {
     return name.getText(this.unit.source);
   }
+}
+
+/** What a module's importers call what it exports as default, with no name of its own. */
+const DEFAULT = 'default';
+
+/** Whether `value` is a name, `foo` or `ns.foo`: what `export default` of it exports is that. */
+function isEntityName(value: ts.Expression): boolean {
+  if (ts.isIdentifier(value)) return true;
+  return ts.isPropertyAccessExpression(value) && ts.isIdentifier(value.name) && isEntityName(value.expression);
 }
 
 /** The object type an alias names: as written, or made read-only by the library's `Readonly<..>`. */

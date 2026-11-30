@@ -180,3 +180,15 @@ test("a reference outside the project names another project's config, not read f
   assert.equal(ran.stderr, 'deslop: checking . (typescript)\ndeslop: checking shared (typescript)\n');
   assert.deepEqual(keys(root), ['module-cycle web::a,web::b', 'tangle web::a::A,web::b::B']);
 });
+
+test('a cycle through a default export with no name of its own is found', () => {
+  const root = written('default-cycle', {
+    'package.json': '{"name":"app"}',
+    'src/page.tsx': 'import Card from "./card";\nexport function page() { return Card(); }\n',
+    // `memo(..)` gives a value, not a name: before, it was no item, and the cycle went unseen.
+    'src/card.ts':
+      'import { page } from "./page";\nfunction memo<T>(f: T): T { return f; }\n' +
+      'export default memo(function Card() { return page() + 1; });\n',
+  });
+  assert.deepEqual(keys(root), ['module-cycle app::card,app::page', 'tangle app::card::default,app::page::page']);
+});
