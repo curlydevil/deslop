@@ -1,9 +1,8 @@
 # deslop - handoff
 
 Context for the next agent. Read this first, then
-`deslop-spec/09-implementation-plan.md` (the plan; next are the three rule
-refinements the user approved after P5, then P6; P5 was changed, see
-"P5 results").
+`deslop-spec/09-implementation-plan.md` (the plan; next is P6, then P7; P5
+was changed, see "P5 results", and P5b added three rule refinements).
 This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
 each session.
 
@@ -27,10 +26,9 @@ instead of typographic dashes.
    `rm -rf build` needs it. Without it, a failed git command leaves
    `.git/index.lock` behind; remove it (after `pgrep git` shows nothing).
 3. `cd $HOME/mnt/cowork/deslop && rm -rf build && npm test && npm run lint`:
-   121 tests green, `deslop: ok`.
-4. Do "Next: rule refinements" (below), one commit each or together; then
-   P6. After each, update this file, README (status table, differences),
-   and commit.
+   124 tests green, `deslop: ok`.
+4. Do "Next: P6" (below). After each step, update this file, README (status
+   table, differences), and commit.
 
 Editing: either edit in place on the VM (`python3` read-modify-write in
 `device_bash`), or write a copy in the cloud workspace under
@@ -47,12 +45,12 @@ and `grep` the device copy after committing.
 | `deslop-spec/` | spec written from both: `README`, `01`-`08` spec, `09` plan |
 | `deslop/` | the implementation (git repo, branch `main`) |
 
-## State: P0-P5 done; refinements (a)-(c), then P6
+## State: P0-P5b done; P6 next
 
 `git log --oneline` for the commits; one per phase, plus handoff updates.
 
 - `npm test` = build with `tsc6`, then `node --test` over `build/test/**/*.test.js`.
-  121 tests, all green, strict build clean. Source ~4,300 lines, tests ~2,700
+  124 tests, all green, strict build clean. Source ~4,400 lines, tests ~2,850
   (without fixtures).
 - `npm run lint` = deslop on its own source with `deslop.allow`. Keep it at
   exit 0: fix a new finding; allowlist one only if the user agrees.
@@ -65,8 +63,8 @@ and `grep` the device copy after committing.
 | P3 TS frontend I: projects, Program, module tree, items, references | done | `ts_module_cycle` (5), `ts_tangle` (6), `ts_small_types`, `js_module_cycle`, layout padding |
 | P4 TS frontend II: access, scalars/data, wrappers | done | `ts_field_leak` (10), `ts_shallow` (4), `ts_clean` exit 0, both inline cases, `js_field_leak` (3), monorepo TS part |
 | P5 real-repo review (replaces the port comparison, decision 6) | done | 5 repos run; every finding classified; no bugs of ours found |
-| **P5b** rule refinements (a)-(c), approved Nov 30 | **next** | each with a test; the 3 P5 misfires gone; README differences |
-| P6 monorepos, edge cases, perf | | monorepo fixture (TS part); a timing on a big repo (first timings below) |
+| P5b rule refinements (a)-(c), approved Nov 30 | done | each with a test; the 3 P5 misfires gone; README differences |
+| **P6** monorepos, edge cases, perf | **next** | monorepo fixture (TS part, passes since P4); a timing on a big repo (P5/P5b timings below) |
 | P7 skill | | runs end to end on a sample repo from a clean install |
 
 Every TS/JS expectation of the port's `tests/languages.rs` now passes by key
@@ -103,8 +101,8 @@ review used.
   `setAuthFn`, reaching through a field into a member that is no item).
   fastify's `ContentType::#parameters` (a `get parameters()` handing out its
   Map) is found only because `#private` names are names (P4 diff 1): a good
-  finding. **3 misfire on deliberate rules** (port parity, so not changed;
-  see the open question):
+  finding. **3 misfired on deliberate rules** (port parity at the time;
+  fixed in P5b, see "P5b results"):
   - A property holding a function that is not written as one is a Field:
     immich `watchDir = watch`, excalidraw
     `pasteFromClipboard = withBatchedUpdates(async () => ..)`. Calling it
@@ -149,58 +147,83 @@ Timings for P6: whole excalidraw monorepo 11 s (its biggest package, 96k
 lines, 3.8 s); immich server 4.8 s, 14.9 s once its 1,015 packages are
 installed (types from deps make the checker do more).
 
-## Next: rule refinements (approved by the user, Nov 30)
+## P5b results (Nov 30)
 
-The three false alarms P5 found come from rules copied from the port. The
-user approved changing all three (decision 7). Each is a diff from the port:
-add a test (a `written()` project in `test/frontend/`, or a case in
-`access.test.ts`), a line in README's differences, and re-run the P5 repos
-if they are still around (they are not after the session: re-clone, see the
-P5 table for commits) to see the misfires go and nothing new appear.
+The three P5 misfires came from rules copied from the port; the user
+approved changing them (decision 7). One commit each, each a README
+difference:
 
-(a) **Whatever is initialized to a function is a Function** (the user's
-rule: "if it is initialised to a function, it is a function"). Today
-`holdsFunction()` (`items.ts`) only takes an arrow or function expression
-written in place, so `watchDir = watch` and
-`paste = withBatchedUpdates(async () => ..)` are Fields, and calling them
-from outside is a field-leak. Replace it at all three places it is used
-(class properties in `classMembers`, module-level consts, JS `this.x = ..`):
-an initializer whose checker type has call signatures -> Function,
-annotated or not (the port also looks past `p: T =` to the value). Not
-enough: construct signatures only (a class value stays a Field/Constant),
-`any` (an unresolved import: stays as it is, see P5's note on deps).
-Unchanged: a property with no initializer and a function **type**
-(`onChange?: (v) => void`) stays a Field, a slot others fill (spec 8.6).
-`collectItems` already has `compiled`; add the question to `Compiled`
-(`compiler.ts` is the only `ts` importer). Effects to check: such a
-Function has no body for `wrappers.ts` (`definitionOf` returns undefined
-for anything but an arrow or function expression: fine, it is no wrapper),
-it becomes a holder of the references in its initializer, `takesSelf`
-unless `static`, and shallow-module counts it as a working function
-(`const Comp = memo(() => ..)` and `forwardRef(..)` components become
-Functions, as they should). Existing tests that pin kinds
-(`test/frontend/model.test.ts`) may move: check each move is this rule.
+- (a) `761bb2e`: whatever is initialized to a function is a Function.
+  `Compiled.holdsFunction(value)` (`compiler.ts`) replaces the old syntactic
+  test at all three places in `items.ts` (class properties, module-level
+  consts, JS `this.x = ..`): an arrow or function expression written in
+  place, or any initializer whose checker type has call signatures. Class
+  values (construct signatures only) and `any` stay Fields/Constants.
+  Test: `model.test.ts` "whatever is initialized to a function ...".
+- (b) `3528986`: a field only tested or compared is Read. `tested()` in
+  `access.ts`: condition of `if`/`while`/`do`/`for`/`?:`, operand of `!` and
+  `typeof`, either side of `===` `!==` `==` `!=` `<` `>` `<=` `>=`, left of
+  `instanceof`, and **either** side of `&&`/`||`/`??` when that whole is
+  itself tested (the plan said only the left; the right of `if (a && q.items)`
+  is just as tested). Past `!` and parentheses. `q.items || []` stays a Use.
+  The old case `const x = q.head == 1` moved from Use to Read on purpose.
+  Test: `access.test.ts` "a value only tested or compared ...".
+- (c) `adc2444`: `type X = Readonly<{ .. }>` has the object type's members,
+  when `Readonly` is the library's (`Compiled.inLibrary(name)`: every
+  declaration in a default lib file; a project's own `Readonly` gives
+  none). The checker keeps the original declarations on a homomorphic mapped
+  type's properties, so `get().shift` resolves to `X::shift` with no extra
+  work. Test: `fields.test.ts` "an alias of the library's `Readonly` ...".
 
-(b) **A field only tested or compared is read.** `after()` in `access.ts`
-returns Use for everything but writes, so `if (q.items)`, `!q.items`,
-`q.items ? a : b`, `q.items === x`, `q.items == null` are leaks when the
-field is no scalar. Make them Read: the value (past `!`/`?.`/parentheses)
-is the condition of `if`/`while`/`do`/`for`/`?:`, the operand of `!`,
-`typeof`, either side of `===`, `!==`, `==`, `!=`, `<`, `>`, `<=`, `>=`,
-or the left of `instanceof`; and the left of `&&`/`||`/`??` only when that
-whole expression is itself in one of those places (`q.items || []` hands the
-value on: still a Use). It applies to what a call gives too
-(`if (q.getItems())`), since `judge` runs `after()` past a call.
+Re-run on the P5 repos (same commits; old = `5b5efaa`, new = `adc2444`,
+diffed by `--update-allow` keys and text):
 
-(c) **`Readonly<{ .. }>` in an alias has the alias's fields.** In
-`items.ts`'s `TypeAliasDeclaration` branch only a direct `TypeLiteralNode`
-gives members. Also take `type X = Readonly<{ .. }>`: a `TypeReference`
-named `Readonly` with one type-literal argument, checked to be the lib's
-(`Compiled` can tell: its declaration is in a default lib file). Members
-are named as the direct case's (`X::shift`, prefix `typeLiteral:`), with
-`deeper()`. `types.ts` then sees `shift: boolean` as a scalar, so
-`get().shift` copies. Only `Readonly` was approved (not `Partial`,
-`Required`, intersections).
+- ky, rxjs, fastify: same keys. ky's `utils` shows 29 of 51 functions (was
+  50): one more function by (a).
+- immich `server`: same 30 keys without deps, because its tsconfig sets
+  `types: ["vitest/globals"]`, so `node:fs` is `any` and `watchDir = watch`
+  stays a Field (the `any` rule). With `"node"` added to `types` (scratch
+  clone only) and `@types/node` linked in, `StorageRepository::watchDir` is
+  gone and nothing else changes but shallow counts (625 of 843).
+- excalidraw: 50 -> 48 keys. Gone: `AppClipboard::pasteFromClipboard`
+  (misfire), and `shallow-module components::dropdownMenu` (its four
+  `getXComponent = getMenuComponent("..")` consts are now hidden functions,
+  10 of 22 shown). `AppModifiers::held`: 3 places -> 1 (the real one). One
+  tangle grew 181 -> 184 items: `selectGroupsForSelectedElements` (an IIFE
+  that returns a function) and `renderNewElementSceneThrottled`
+  (`throttleRAF(fn)`) are Functions now and hold their bodies' references,
+  which pulls in `InteractiveCanvasAppState`. All by the new rules.
+- (b) moved no count on these repos; its path through `judge` past a call is
+  pinned end to end by `if (get().held)` in the (c) test.
+- Timings unchanged (excalidraw 10.3 s, immich 4.5 s).
+
+Seen while checking (a): with `@types/react` 19 installed,
+`const Ctx = React.createContext(..)` is a Function too, since React 19's
+`Context` type is a callable exotic component (as are `memo`, `lazy`,
+`forwardRef` results, which (a) meant to catch). See open questions.
+
+## Next: P6 (plan 09)
+
+The gate is already met: the monorepo fixture's TS part passes
+(`fields.test.ts`, since P4) and big-repo timings are recorded (P5, P5b).
+What is left is the robustness list; for each, write a `written()` project
+in `test/frontend/` (or a fixture), see what the frontend makes of it, and
+fix or record:
+
+- Multiple projects (8.3): path prefixes, merged sort, per-project scope,
+  "checking .." and warning lines; `cli/run.ts` merges projects already,
+  check against the spec's wording.
+- Declaration merging (interface + interface, class + interface, function +
+  namespace), overloads ("defined more than once" for 2+ definitions),
+  `namespace` (no items inside, by spec), default exports (`export default
+  function f`, anonymous default class), `export =`, tsconfig `paths`
+  (aliases resolve through the checker), project references (each
+  referenced tsconfig is its own project? spec 8.3/8.4), JSX components
+  (references from `<Comp />` and attributes).
+- Performance: one Program per project (done); try `skipLibCheck` (does it
+  change anything for a checker that never reports diagnostics?); profile
+  excalidraw's 10 s (where it goes: `createProgram`, the reference walk,
+  `getTypeAtLocation` from (a)).
 
 ## How P3 works
 
@@ -325,7 +348,7 @@ functions compute `+ 1` to keep their tangle.
 | `cli/args.ts`, `cli/run.ts`, `cli/main.ts` | args, run flow (merges projects, scope per project), bin entry |
 | `frontend/project.ts` | the seam: `Language`, `Project { language, describe(), model() }`, `Loader` |
 | `frontend/ts/detect.ts` | 8.2: projects, skips, generated files, loose project, errors |
-| `frontend/ts/compiler.ts` | the only importer of `@typescript/typescript6`; exports `ts`; `Compiled` = Program + every checker question (`declarationsAt`, `shorthandValue`, `propertiesNamed`, `constructorCalled`, `meaningAt`) |
+| `frontend/ts/compiler.ts` | the only importer of `@typescript/typescript6`; exports `ts`; `Compiled` = Program + every checker question (`declarationsAt`, `shorthandValue`, `propertiesNamed`, `meaningAt`, `holdsFunction`, `inLibrary`, `constructorCalled`) |
 | `frontend/ts/modules.ts` | 8.5: `packageName`, `modulePath`, `lineCount` (Rust's `lines()`) |
 | `frontend/ts/items.ts` | 8.6: `Items` (`of`, `holderAt`, `name`, `kind`, `declarations`, `definitions`, `finish()` sets `takesSelf` and hands the items over), `collectItems` |
 | `frontend/ts/references.ts` | 8.7: `collectReferences` (references + name nodes), `isAssigned`, `isDefinition` |
@@ -408,14 +431,19 @@ Tests:
    findings on real repos. The product needs only Node and
    `@typescript/typescript6`; never add Rust, the port or `scip-typescript`
    to it.
-7. Rule refinements (a), (b), (c) from P5 (Nov 30): approved, see "Next:
-   rule refinements". Deliberate diffs from the port. (a) covers consts and
-   JS `this.x = ..` too: initialized to a function is a function.
+7. Rule refinements (a), (b), (c) from P5 (Nov 30): approved and done, see
+   "P5b results". Deliberate diffs from the port. (a) covers consts and JS
+   `this.x = ..` too: initialized to a function is a function.
 8. P4's deliberate diffs (Nov 30): all confirmed, as none misfired in P5.
 
 ## Open questions for the user
 
-None.
+1. (a) makes `const Ctx = React.createContext(..)` a Function once
+   `@types/react` 19 is installed (a callable exotic component by its
+   type). Keep (the rule as stated: callable is a function), or treat
+   values whose only call signature comes from an exotic component as
+   Constants/Fields while keeping `memo`/`forwardRef`/`lazy` as Functions?
+   Asked Nov 30; not yet answered.
 
 ## Watch-outs
 
