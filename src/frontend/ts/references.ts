@@ -15,11 +15,18 @@ import type { ItemId, Reference } from '../../model/model.js';
 import { type Compiled, ts } from './compiler.js';
 import { isRequireCall, type Items, requires, type Unit } from './items.js';
 
-/** The references of `units`, in order; `copies` and `test` are left false. */
-export function collectReferences(units: readonly Unit[], items: Items, compiled: Compiled): Reference[] {
-  const references: Reference[] = [];
-  for (const unit of units) new Walk(items, unit, compiled, references).visit(unit.source);
-  return references;
+export interface Collected {
+  /** In order; `copies` and `test` are left false. */
+  references: Reference[];
+  /** By reference: the name it is written at. */
+  names: ts.Node[];
+}
+
+/** The references of `units`. */
+export function collectReferences(units: readonly Unit[], items: Items, compiled: Compiled): Collected {
+  const collected: Collected = { references: [], names: [] };
+  for (const unit of units) new Walk(items, unit, compiled, collected).visit(unit.source);
+  return collected;
 }
 
 class Walk {
@@ -30,7 +37,7 @@ class Walk {
     private readonly items: Items,
     private readonly unit: Unit,
     private readonly compiled: Compiled,
-    private readonly references: Reference[],
+    private readonly collected: Collected,
   ) {}
 
   visit(node: ts.Node): void {
@@ -91,7 +98,8 @@ class Walk {
     const source = this.unit.source;
     const line = source.getLineAndCharacterOfPosition(name.getStart(source)).line + 1;
     for (const item of named) {
-      this.references.push({
+      this.collected.names.push(name);
+      this.collected.references.push({
         file: this.unit.file,
         line,
         from: this.unit.module,
@@ -113,7 +121,7 @@ const NAMING = new Set([
 ]);
 
 /** Whether `name` is what a declaration declares, `x` of `const x = ..`, rather than code that names it. */
-function isDefinition(name: ts.Node): boolean {
+export function isDefinition(name: ts.Node): boolean {
   const parent = name.parent as ts.Node & { name?: ts.Node };
   return parent.name === name && !NAMING.has(parent.kind);
 }

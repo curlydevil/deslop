@@ -13,8 +13,9 @@ lints, built on the TypeScript compiler API. Spec and plan: `../deslop-spec/`.
 | P1 | model, graph, the six lints (spec 02-04) | done |
 | P2 | output, allowlist, CLI (spec 01) | done |
 | P3 | TypeScript frontend I: projects, modules, items, references (spec 08) | done |
-| P4 | TypeScript frontend II: field access, scalars, wrappers (spec 08) | next |
-| P5-P7 | parity, monorepos, skill | |
+| P4 | TypeScript frontend II: field access, scalars, wrappers (spec 08) | done |
+| P5 | parity harness vs the port | next |
+| P6-P7 | monorepos, skill | |
 
 ## Develop
 
@@ -43,7 +44,7 @@ src/allow/    the allowlist (spec 01)
 src/cli/      arguments, the run, exit codes (spec 01)
 src/frontend/ what a frontend hands the CLI; ts/ is the TypeScript one (spec 08)
 test/unit/    model-level cases, ported from the original's tests
-test/frontend/  detection, module names, and the items and references of sample projects
+test/frontend/  detection, module names, items, references, field access and wrappers of sample projects
 test/e2e/     the port's TS/JS fixture cases, run in-process
 test/fixtures, test/variants   TS/JS fixtures from the port (see NOTICE)
 ```
@@ -67,6 +68,9 @@ Changed:
   read none of its <n> source files; check that its tsconfig.json includes them`.
 - In JavaScript, a field that only a class's `this.items = []` declares is
   seen, as TypeScript sees it (the port's scip-typescript does not).
+- A `#private` name is a name: `get items() { return this.#items }` is an
+  accessor, as `get items() { return this._items }` is (the port's text read
+  `#` as an operator).
 - Color also follows `FORCE_COLOR` (after `CARGO_TERM_COLOR`, before `NO_COLOR`).
 - SARIF's field-leak description says "field", not "struct field"; its
   `informationUri` is the manifest's `homepage`, omitted when there is none.

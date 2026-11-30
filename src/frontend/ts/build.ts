@@ -1,7 +1,7 @@
 // A project's model: its package, its files' modules, the items they
-// declare and the references their code writes. Test code is told by name.
-// What code does with a field and which functions are wrappers come later
-// (P4): until then no reference copies and no function is a wrapper.
+// declare, the references their code writes and what that code does with
+// what it names, and the functions that only wrap others. Test code is
+// told by name.
 
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import type { Model } from '../../model/model.js';
 import { Tree } from '../../model/tree.js';
 import { compareStrings } from '../../order.js';
 import { ToolError } from '../../tool.js';
+import { Accesses } from './access.js';
 import { Compiled } from './compiler.js';
 import type { Detected } from './detect.js';
 import { familyOf } from './detect.js';
@@ -17,6 +18,8 @@ import { collectItems, type Unit } from './items.js';
 import { lineCount, modulePath, packageName } from './modules.js';
 import { collectReferences } from './references.js';
 import { isTestFile, isTestModule } from './tests.js';
+import { fieldTypes } from './types.js';
+import { findWrappers } from './wrappers.js';
 
 /** `frontend (typescript)`, or `. (typescript)` where the run started. */
 export function describe(project: Detected): string {
@@ -51,7 +54,8 @@ export function buildModel(project: Detected): Model {
     );
   }
   const items = collectItems(units, compiled);
-  model.references = collectReferences(units, items, compiled);
+  const { references, names } = collectReferences(units, items, compiled);
+  model.references = references;
   model.items = items.finish();
   for (const id of tree.ids()) {
     const node = tree.node(id);
@@ -60,5 +64,22 @@ export function buildModel(project: Detected): Model {
   for (const reference of model.references) {
     reference.test = model.files[reference.file]!.test || tree.isTest(reference.from);
   }
+  const { scalar, data } = fieldTypes(items, model.items.length, compiled);
+  const kind = (item: number) => model.items[item]!.kind;
+  const accesses = new Accesses(references, names, kind, scalar, data);
+  model.wrappers = findWrappers({ items, model: model.items, references, names, scalar, units, compiled });
+  references.forEach((reference, at) => {
+    if (kind(reference.item) === 'Field') {
+      reference.copies = accesses.reads(at, [reference.item]);
+      return;
+    }
+    // A call of what lends fields to read, directly or through forwarders,
+    // only reads them if its code only reads what the call gives.
+    let wrapper = model.wrappers.get(reference.item);
+    while (wrapper?.kind === 'Forwarder') wrapper = model.wrappers.get(wrapper.target);
+    if (wrapper?.kind === 'Accessor' && wrapper.toRead && wrapper.lent.length > 0) {
+      reference.copies = accesses.reads(at, wrapper.lent);
+    }
+  });
   return model;
 }

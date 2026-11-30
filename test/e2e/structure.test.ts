@@ -1,6 +1,6 @@
 // The port's TypeScript and JavaScript cases that need only the structure of
-// a project: its modules, items and references (P3). Cases that also need
-// what code does with a field, or wrappers, follow in P4.
+// a project: its modules, items and references. Cases that also need what
+// code does with a field, or wrappers, are in `fields.test.ts`.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,7 +55,6 @@ test('CommonJS `require` ties modules as `import` does, with no tsconfig.json wr
 });
 
 test('a long file and a wide directory are reported, at the most and past it', () => {
-  const layout = (found: string[]) => found.filter((key) => /^(long-file|wide-directory) /u.test(key));
   const root = project('ts_clean', undefined, 'ts_clean-layout');
   const file = 'src/lib/format.ts';
   const original = readFileSync(join(root, file), 'utf8');
@@ -63,11 +62,10 @@ test('a long file and a wide directory are reported, at the most and past it', (
   writeFileSync(join(root, file), padded);
   // 2,000 lines, and 15 files: at the most, not past it.
   for (let n = 1; n <= 15; n++) write(root, `src/many/part${n}.ts`, 'export {};\n');
-  // P4: ts_clean has nothing to report at all; until then only the layout lints are compared.
-  assert.deepEqual(layout(keys(root)), []);
+  assert.deepEqual(keys(root), []);
   write(root, 'src/many/part16.ts', 'export {};\n');
   writeFileSync(join(root, file), `${padded}\n`);
-  assert.deepEqual(layout(keys(root)), ['long-file src/lib/format.ts', 'wide-directory src/many/']);
+  assert.deepEqual(keys(root), ['long-file src/lib/format.ts', 'wide-directory src/many/']);
 });
 
 test('each package of a monorepo is checked on its own, its paths from where the run starts', () => {
@@ -76,8 +74,9 @@ test('each package of a monorepo is checked on its own, its paths from where the
     'web/src/a.ts': 'import { B } from "./b";\nexport interface A { b?: B }\n',
     'web/src/b.ts': 'import type { A } from "./a";\nexport interface B { a?: A }\n',
     'tools/package.json': '{"name":"tools"}',
-    'tools/x.js': 'const { y } = require("./y");\nfunction x() { return y(); }\nmodule.exports = { x };\n',
-    'tools/y.js': 'const { x } = require("./x");\nfunction y() { return x(); }\nmodule.exports = { y };\n',
+    // Each computes something of its own: one that only calls the other would forward to it.
+    'tools/x.js': 'const { y } = require("./y");\nfunction x() { return y() + 1; }\nmodule.exports = { x };\n',
+    'tools/y.js': 'const { x } = require("./x");\nfunction y() { return x() + 1; }\nmodule.exports = { y };\n',
   });
   const ran = deslop(root, ['--json']);
   assert.equal(ran.stderr, 'deslop: checking tools (javascript)\ndeslop: checking web (typescript)\n');

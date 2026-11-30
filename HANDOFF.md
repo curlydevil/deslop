@@ -1,8 +1,7 @@
 # deslop - handoff
 
 Context for the next agent. Read this first, then
-`deslop-spec/09-implementation-plan.md` (the plan) and
-`deslop-spec/08-typescript-frontend.md` sections 8.8-8.9 (what P4 builds).
+`deslop-spec/09-implementation-plan.md` (the plan; P5 is next).
 This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
 each session.
 
@@ -26,8 +25,14 @@ instead of typographic dashes.
    `rm -rf build` needs it. Without it, a failed git command leaves
    `.git/index.lock` behind; remove it (after `pgrep git` shows nothing).
 3. `cd $HOME/mnt/cowork/deslop && rm -rf build && npm test && npm run lint`:
-   105 tests green, `deslop: ok`.
-4. Do P4 (below). Then update this file, README's status table, and commit.
+   119 tests green, `deslop: ok`.
+4. Do P5 (below). Then update this file, README's status table, and commit.
+
+Editing: either edit in place on the VM (`python3` read-modify-write in
+`device_bash`), or write a copy in the cloud workspace under
+`/mnt/user-data/outputs/` and `device_commit_files` it. **A file written
+there seconds before a commit can be committed stale**: wait a few seconds,
+and `grep` the device copy after committing.
 
 ## Where things are (`/Users/denys/Documents/code/cowork/`)
 
@@ -38,21 +43,13 @@ instead of typographic dashes.
 | `deslop-spec/` | spec written from both: `README`, `01`-`08` spec, `09` plan |
 | `deslop/` | the implementation (git repo, branch `main`) |
 
-## State: P0-P3 done, P4 next
+## State: P0-P4 done, P5 next
 
-```
-50d74b9 Lint deslop with itself: npm run lint, deslop.allow
-1f6c2fe P3: TypeScript frontend I - projects, modules, items, references
-d52f54e Handoff notes for the next session (P3 onward)
-217928c P2: text, JSON and SARIF output, allowlist, command line
-6615ce5 P1: model, graph and the six lints, with the original's model-level tests
-70ce47b P0: scaffold, dependencies, port fixtures, fixture helper
-```
-
-(`git log` for anything newer, such as this file's own update.)
+`git log --oneline` for the commits; one per phase, plus handoff updates.
 
 - `npm test` = build with `tsc6`, then `node --test` over `build/test/**/*.test.js`.
-  105 tests, all green, strict build clean. Source ~3,200 lines, tests ~2,200.
+  119 tests, all green, strict build clean. Source ~4,300 lines, tests ~2,700
+  (without fixtures).
 - `npm run lint` = deslop on its own source with `deslop.allow`. Keep it at
   exit 0: fix a new finding; allowlist one only if the user agrees.
 
@@ -61,65 +58,34 @@ d52f54e Handoff notes for the next session (P3 onward)
 | P0 scaffold, fixtures | done | |
 | P1 model, graph, lints (spec 02-04) | done | all model-level cases of the original pass |
 | P2 output, allowlist, CLI (spec 01) | done | golden pictures/JSON/SARIF/allowlist/args |
-| P3 TS frontend I: projects, Program, module tree, items, references | done | `ts_module_cycle` (5 variants), `ts_tangle` (6), `ts_small_types`, `js_module_cycle`, layout padding (layout keys only) |
-| **P4** TS frontend II: access, scalars/data, wrappers | **next** | `ts_field_leak` (10), `ts_shallow` (4), `ts_clean`, inline cases, `js_field_leak` |
-| P5 parity harness vs the port | | zero key diffs on fixtures; real-repo diffs classified |
+| P3 TS frontend I: projects, Program, module tree, items, references | done | `ts_module_cycle` (5), `ts_tangle` (6), `ts_small_types`, `js_module_cycle`, layout padding |
+| P4 TS frontend II: access, scalars/data, wrappers | done | `ts_field_leak` (10), `ts_shallow` (4), `ts_clean` exit 0, both inline cases, `js_field_leak` (3), monorepo TS part |
+| **P5** parity harness vs the port | **next** | zero key diffs on fixtures; real-repo diffs classified |
 | P6 monorepos, edge cases, perf | | monorepo fixture (TS part); a timing on a big repo |
 | P7 skill | | runs end to end on a sample repo from a clean install |
 
-## P4 in practice
+Every TS/JS expectation of the port's `tests/languages.rs` now passes by key
+(`test/e2e/structure.test.ts`, `test/e2e/fields.test.ts`), so P5's fixture
+gate is about running the port itself and comparing; its real value is the
+real-repo diffs.
 
-Add `src/frontend/ts/access.ts` (8.8: Read/Write/Use, `whole`, the member
-reached into next), `types.ts` (scalar / plain data, from annotations and
-initializers as 8.8 says, or the checker's types as 8.12 says),
-`wrappers.ts` (8.9: forwarders with an implicit `this`, accessors, lent
-reads). Then set `Reference.copies` and `Model.wrappers` in `build.ts`.
+## P5 in practice
 
-Hooks already there:
+Plan (spec 09): install the port and `scip-typescript` in a scratch dir, run
+both tools on the fixtures and on 2-3 real open-source TS repos of different
+shapes (a library, a React app, a Node service), diff the keys
+(`--update-allow` files are the easy diff), classify each diff as our bug,
+port quirk, or intended, and record the classification (a P5 section here,
+and README's differences list for the intended ones).
 
-- `Items.declarations[item]`: every declaring node, in walk order, including
-  the deeper type-literal parts of an alias member and JS `this.x = ..`
-  assignments (the port reads all definitions for `scalar`/`data`).
-- `Items.holderAt(node)` / the holder stack in `references.ts` give each
-  reference's holder; `Items.of(node)` maps any declaration node to its item.
-- References are made in `references.ts` `Walk.name()`. P4 needs the name
-  node of each reference (keep a parallel array, or return it alongside) to
-  judge access, `whole` and the member chain.
-- A function with several declarations (overloads) gets no body for wrapper
-  detection (port: "defined more than once").
-- Forwarders must not loop (port's `reaches()` check before inserting).
-
-The port's code to read for P4 (`deslop-please-port/`):
-
-| What | Where |
-|---|---|
-| `reads`, `mark_lent_reads`, `scalar_fields`, `data_fields`, `declared`, `wrappers`, `accessor`, `forwardings` | `src/model/from_scip/mod.rs` ~639-920 |
-| `access`, `lent_for_now`, `declared`, `holds_data`, `computes`, `calls_only_names`, `member_after` | `src/model/from_scip/text.rs` 267-860 |
-| unit cases worth porting as tests (access, declared, holds_function, bodies) | `src/model/from_scip/text.rs` 1121-1350 |
-| forwarder rules shared with Rust | `src/model/from_index/forwarders.rs` (spec 05.8) |
-
-P4 gate, from the port's `tests/languages.rs` (tabulated in spec 8.13):
-
-- `typescript_reports_what_rust_reports_for_the_same_code` (374-428):
-  `ts_field_leak` message and `      kept: limit` in the picture, variants
-  `getters`, `real`, `promise_getter`; `ts_shallow` + `deep`; `ts_clean` exit 0.
-- `every_rust_restructuring_reports_the_same_in_python_and_typescript`
-  (644-775): the 9 `ts_field_leak` variants' keys, `ts_shallow` `padded` and
-  `free_functions` still shallow.
-- `a_callback_slot_is_a_field_and_a_destructured_field_is_taken_whole_in_typescript`
-  (209-269): the two inline projects (nine callback props -> nothing;
-  `const { items } = queue; items.set(..)` -> `field-leak app::queue::Queue::items`).
-- `javascript_is_indexed_without_a_tsconfig_and_nothing_is_written_into_it`
-  (430-458): `js_field_leak` base and `real`. **`constructor` differs on
-  purpose** (decision 2): expect the leak where the port expects nothing.
-- Then drop the layout-only filter in `test/e2e/structure.test.ts` (ts_clean
-  has nothing else to report once copies work).
-
-Already matching before P4 (check they still do): `ts_shallow` base ("shows
-10 of its 15 functions"), the `ts_field_leak` base message, and the
-monorepo's `field-leak web::lib::cart::Cart::lines` at
-`frontend/src/app/page.tsx:7:1`. Today `ts_clean` and the monorepo also
-report `Cart::currency`, a scalar read that P4's `copies` removes.
+- The VM has no Rust toolchain, but `sh.rustup.rs`, `static.rust-lang.org`
+  and the npm registry answered from it (Nov 30). `cargo install --path
+  ../deslop-please-port` after rustup; `npm i -g @sourcegraph/scip-typescript`
+  (or into a scratch prefix). The port's README lists its indexers.
+- `$HOME` outside `mnt/` on the VM does not survive the session: build the
+  port somewhere it can be found again, or plan to rebuild.
+- Expect the diffs listed under "Where P3 and P4 may differ" below; anything
+  else is new.
 
 ## How P3 works
 
@@ -141,7 +107,9 @@ report `Cart::currency`, a scalar read that P4's `copies` removes.
   expressions. Keyed like SCIP symbols (`<path>/Queue#push().`): overloads
   are one item, a getter and a setter two (`Queue::<get>head`,
   `Queue::<set>head`), cross-file merges separate. In JS, `this.x = ..` in a
-  class declares the field `x` (decision 2).
+  class declares the field `x` (decision 2). `Items.declarations(item)` has
+  every declaring node, parts too; `Items.definitions(item)` only those that
+  declare it whole (2+ = overloads, "defined more than once").
 - References (8.7): every `Identifier`/`PrivateIdentifier`/string literal
   the checker resolves (aliases followed) to a declaration that `Items.of()`
   knows. Declarations are mapped by **node**, not by symbol (the checker
@@ -150,12 +118,39 @@ report `Cart::currency`, a scalar read that P4's `copies` removes.
   contextual type's property; `new X()` names `X` and its constructor;
   assignment picks the setter, anything else the getter. Imports,
   `export .. from`, `export { .. }` and `const x = require(..)` are skipped.
+  `collectReferences` also returns each reference's name node (`names`).
 - Holders are structural: the innermost Function/Type declaration around the
   name (its node range).
 - `test/frontend/model.test.ts` pins the items and references of two sample
   projects line by line: the quickest way to see what the frontend makes.
 
-## Where P3 may differ from the port (classify in P5)
+## How P4 works
+
+- `access.ts` (8.8): `judge(name, call)` on the AST gives Read/Write/Use,
+  the member reached into next, and `whole`. A function reference followed
+  by a call is judged after the call. `Accesses.reads()` is the port's
+  `reads()` (depth < 8, first reference at the member's name).
+- `types.ts` (8.8): scalar and plain-data fields from annotations and
+  literal first values, as the port's text rules read them (not the
+  checker's inferred types: `x = f()` is no scalar, as in the port).
+  `this.limit = limit` follows to the parameter's annotation.
+- `forwarders.ts`: the port's `forwarders.rs` (spec 05.8), language-free.
+- `wrappers.ts` (8.9): for each Function item defined once, the names after
+  its own (signature and body) classified with the reference walk's items
+  first, then `Compiled.meaningAt()` (parameter, local, type, outside
+  function or value); a method gets the implicit `this`. Bodies are judged
+  by **tokens** from `ts.createScanner` (`computes`, `callsOnlyNames`), so a
+  body that looks the same is judged as the port judged it.
+- `build.ts`: field references' `copies = reads(ref, [field])`; then a call
+  of a forwarder chain ending in an accessor with `toRead` and lent fields
+  gets `copies = reads(ref, lent)`.
+- `test/frontend/fields.test.ts` pins field judgements and wrappers on two
+  sample projects; `access.test.ts` and `forwarders.test.ts` unit-test the
+  rest.
+
+## Where P3 and P4 may differ from the port (classify in P5)
+
+P3:
 
 - `new X()`: we reference the class and its constructor; the port's
   `ts_shallow` count proves the constructor, the class is unverified.
@@ -166,7 +161,40 @@ report `Cart::currency`, a scalar read that P4's `copies` removes.
 - `const x = require(..)` makes no Constant item (the port's scip symbol
   probably does; nothing references it either way).
 - CommonJS `module.exports = { X }` is followed to `X`.
-- String-literal names that resolve (`r["id"]`) are references.
+- String-literal names that resolve (`r["id"]`) are references (Read).
+
+P4 (each chosen on purpose; the first is in README as intended):
+
+- `#private` names are names in bodies: `get items() { return this.#items }`
+  is an accessor, `this.#inner.push(x)` can forward. The port's tokens read
+  `#` as an operator.
+- Type parameters are types in a function's names (the port's SCIP `[T]`
+  symbols count as parameters and values), so a generic signature can forward.
+- Parameters of a function type in a signature are part of a type (the port
+  likely saw locals, which end the signature).
+- Body-less functions (interface and abstract methods, overload-free
+  `declare`s) are forwarder targets with their parameter count; in the port
+  only if SCIP gave them an enclosing range (unverified).
+- Every function-valued declaration has a body: `const f = (x) => g(x)` and
+  arrow properties can be wrappers (the port's `extent()` needed a `{` for
+  consts; arrow properties depend on SCIP's ranges).
+- `q.f<T>(x)` and `q.f?.(x)` are calls when judging what follows them (the
+  port saw `<` / `?.` after the name and judged a field).
+- `const { items }: Q = q` (annotated) is a Use; the port needed `} =`.
+  Patterns in parameters and `for .. of` stay Read, as in the port.
+- Literal types `true`, `false`, `-1` are scalars in annotations (the port's
+  token list lacked `true`, and `-` is an operator there).
+- `whole` is a call or `new` argument, a spread, `for .. of/in`, or the right
+  of `in` (spec 8.12); the port's tokens also took `if (q.items)`,
+  `return (q.items)` (any word before `(`) and `[...q.items!]`.
+- Names outside the project are told apart by symbol flags and position: in
+  a type position a type; in value positions a function or method is a
+  function, a class/enum/namespace a type, anything else a value. SCIP's
+  descriptors may differ for merged globals such as `Promise`.
+
+A P3 test changed with P4: in `structure.test.ts`'s monorepo case,
+`function x() { return y(); }` is now a forwarder (as in the port), so the
+functions compute `+ 1` to keep their tangle.
 
 ## Code map (`deslop/src/`)
 
@@ -181,22 +209,28 @@ report `Cart::currency`, a scalar read that P4's `copies` removes.
 | `cli/args.ts`, `cli/run.ts`, `cli/main.ts` | args, run flow (merges projects, scope per project), bin entry |
 | `frontend/project.ts` | the seam: `Language`, `Project { language, describe(), model() }`, `Loader` |
 | `frontend/ts/detect.ts` | 8.2: projects, skips, generated files, loose project, errors |
-| `frontend/ts/compiler.ts` | the only importer of `@typescript/typescript6`; exports `ts`; `Compiled` = Program + every checker question (`declarationsAt`, `shorthandValue`, `propertiesNamed`, `constructorCalled`) |
+| `frontend/ts/compiler.ts` | the only importer of `@typescript/typescript6`; exports `ts`; `Compiled` = Program + every checker question (`declarationsAt`, `shorthandValue`, `propertiesNamed`, `constructorCalled`, `meaningAt`) |
 | `frontend/ts/modules.ts` | 8.5: `packageName`, `modulePath`, `lineCount` (Rust's `lines()`) |
-| `frontend/ts/items.ts` | 8.6: `Items` (`of`, `holderAt`, `name`, `kind`, `declarations`, `finish()` sets `takesSelf` and hands the items over), `collectItems` |
-| `frontend/ts/references.ts` | 8.7: `collectReferences`, `isAssigned` |
+| `frontend/ts/items.ts` | 8.6: `Items` (`of`, `holderAt`, `name`, `kind`, `declarations`, `definitions`, `finish()` sets `takesSelf` and hands the items over), `collectItems` |
+| `frontend/ts/references.ts` | 8.7: `collectReferences` (references + name nodes), `isAssigned`, `isDefinition` |
+| `frontend/ts/access.ts` | 8.8: `judge`, `Accesses.reads` |
+| `frontend/ts/types.ts` | 8.8: `fieldTypes` (scalar, data) |
+| `frontend/ts/forwarders.ts` | 05.8: `Definitions`, `Name`, `Forwarding` |
+| `frontend/ts/wrappers.ts` | 8.9: `findWrappers` (forwarders with implicit `this`, accessors, no loops) |
 | `frontend/ts/tests.ts` | test file/module names |
-| `frontend/ts/build.ts`, `load.ts` | the model of one project; the `Loader` wired into `cli/main.ts` |
+| `frontend/ts/build.ts`, `load.ts` | the model of one project (copies, wrappers, lent reads); the `Loader` wired into `cli/main.ts` |
 | `tool.ts` | `TOOL='deslop'`, `VERSION`, `ToolError` (exit 2) |
 | `order.ts`, `paths.ts` | sort helpers, `withSlashes` |
 
 Tests:
 
 - `test/unit/*`: model-level cases (spec 07), with `test/support/sample.ts`
-  (the original's `Sample` builder).
-- `test/frontend/*`: detection, module names, items and references.
-- `test/e2e/*`: fixtures; `structure.test.ts` is the P3 gate (add P4's next
-  to it, e.g. `fields.test.ts`).
+  (the original's `Sample` builder). 15 files: one more makes `test/unit/`
+  a wide directory in the self-lint.
+- `test/frontend/*`: detection, module names, items and references, field
+  access, wrappers, forwarder rules.
+- `test/e2e/*`: fixtures; `structure.test.ts` (P3 gate), `fields.test.ts`
+  (P4 gate, plus the monorepo's TS part).
 - `test/support/fixtures.ts`: `project(family, variant?)` copies
   `test/fixtures/<family>` plus the overlay `test/variants/<family>/<variant>`
   into a temp dir. `test/support/runs.ts`: `deslop(dir, words)`,
@@ -210,12 +244,15 @@ Tests:
 
 - ESM, `module: nodenext`: relative imports end in `.js`.
 - `tsconfig.json` sets `types: ["node"]` explicitly (TS 6 defaults `types` to `[]`).
-- Lines within 120 columns; comments explain why, in the original's plain style.
+- Lines within 120 columns (one old exception in `test/unit/shallow.test.ts`);
+  comments explain why, in the original's plain style.
 - Ordering: anything that reaches output is sorted; use `compareStrings`,
   `sortedNumbers`, `compareLists` from `order.ts`. Item-id order matters in
   tie notes and field-leak `kept`/`also known outside` lists (spec 04
   "Ordering notes"), so items are made in a fixed order: files sorted by
   path, then declarations in source order, each after its parent.
+- Only public TS API: e.g. `ts.isAssignmentOperator` exists at runtime but
+  not in the types; compare with `FirstAssignment..LastAssignment`.
 - Commit messages end with the two attribution lines from the system
   reminder (Co-Authored-By / Claude-Session). Author so far:
   `Denys <denys@localhost>` (pass it with `git -c user.name=.. -c user.email=..`).
@@ -250,6 +287,7 @@ Tests:
 
 ## Open questions for the user
 
+- **P4's deliberate diffs** (above): confirm, or ask for parity on any.
 - **Git identity**: the VM has none; commits so far are `Denys <denys@localhost>`.
   Ask for the real name/email and amend.
 - **wide-directory location in TS**: it looks for Rust's
@@ -269,6 +307,9 @@ Tests:
 - Stale files in `build/` from moved or deleted tests still run under
   `node --test`: `rm -rf build` after moving tests.
 - To see what the frontend makes of some code, write a project with
-  `written()` and print `model.items` / `model.references` (as
-  `test/frontend/model.test.ts` does); `$HOME/scratch` on the VM does not
-  survive the session.
+  `written()` and print `model.items` / `model.references` / `model.wrappers`
+  (as `test/frontend/model.test.ts` and `fields.test.ts` do); `$HOME/scratch`
+  on the VM does not survive the session.
+- The self-lint runs the new code on itself: a public array that another
+  module indexes is a field-leak (P4 made `Items` keep its arrays behind
+  methods for that reason).

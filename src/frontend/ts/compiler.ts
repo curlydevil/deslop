@@ -14,6 +14,9 @@ import { ToolError } from '../../tool.js';
 
 export { ts };
 
+/** What a name names, for a function's names: a type, a function, or another value. */
+export type Meaning = 'Type' | 'Function' | 'Value';
+
 export class Compiled {
   private constructor(
     private readonly program: ts.Program,
@@ -86,6 +89,28 @@ export class Compiled {
     return types.flatMap((each) => this.declarationsOf(this.checker.getPropertyOfType(each, key)));
   }
 
+  /**
+   * What `name`, written in code, names, as the names a function writes are
+   * told apart: its first declaration, through imports, and whether it is a
+   * type there, a function, or some other value. A class or a namespace
+   * used as a value is a type, as SCIP names it; `Promise` in `Promise<T>`
+   * is a type, in `Promise.resolve()` a value.
+   */
+  meaningAt(name: ts.Node): { declaration: ts.Node; meaning: Meaning } | undefined {
+    let symbol = this.checker.getSymbolAtLocation(name);
+    if (symbol === undefined) return undefined;
+    if (symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
+    const declaration = symbol.declarations?.[0];
+    if (declaration === undefined) return undefined;
+    if (inTypePosition(name)) return { declaration, meaning: 'Type' };
+    const flags = symbol.flags;
+    let meaning: Meaning = 'Type';
+    if (flags & (ts.SymbolFlags.Function | ts.SymbolFlags.Method)) meaning = 'Function';
+    else if (flags & (ts.SymbolFlags.Variable | ts.SymbolFlags.Property | ts.SymbolFlags.Accessor)) meaning = 'Value';
+    else if (flags & ts.SymbolFlags.EnumMember) meaning = 'Value';
+    return { declaration, meaning };
+  }
+
   /** The constructor that `new Store(..)` calls, if the class writes one. */
   constructorCalled(call: ts.NewExpression): ts.Node | undefined {
     const declaration = this.checker.getResolvedSignature(call)?.declaration;
@@ -110,6 +135,13 @@ export class Compiled {
     }
     return out;
   }
+}
+
+/** Whether `name` is written in a type: `Row` of `rows: Row[]`, `B` of `a.B` in `implements a.B`; not in `typeof x`. */
+function inTypePosition(name: ts.Node): boolean {
+  let at = name;
+  while (ts.isQualifiedName(at.parent) || ts.isPropertyAccessExpression(at.parent)) at = at.parent;
+  return ts.isTypeNode(at.parent) && !ts.isTypeQueryNode(at.parent);
 }
 
 /** Whether `object` is what `module.exports = ..` exports. */

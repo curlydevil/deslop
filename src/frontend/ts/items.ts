@@ -31,7 +31,9 @@ export interface Unit {
 export class Items {
   private readonly items: Item[] = [];
   /** By item: the nodes that declare it, in the order the walk met them. */
-  readonly declarations: ts.Node[][] = [];
+  private readonly declared: ts.Node[][] = [];
+  /** By item: those of its declarations that declare it whole. */
+  private readonly defined: ts.Node[][] = [];
   /** By item: what tells it from others of the same name, as a SCIP symbol does. */
   private readonly keys: string[] = [];
   private readonly byKey = new Map<string, ItemId>();
@@ -61,6 +63,19 @@ export class Items {
     return this.keys[item]!;
   }
 
+  /** The nodes that declare `item`, its parts too, in the order the walk met them. */
+  declarations(item: ItemId): readonly ts.Node[] {
+    return this.declared[item]!;
+  }
+
+  /**
+   * Those of `item`'s declarations that declare it whole, not a part of it:
+   * two for a function with an overload, or one declared twice.
+   */
+  definitions(item: ItemId): readonly ts.Node[] {
+    return this.defined[item]!;
+  }
+
   /**
    * The item of `key`, declared by `node`: made, named `name`, if it is new.
    * Overloads and merged declarations in one file are one item.
@@ -80,10 +95,12 @@ export class Items {
         takesSelf: false,
         holdsNothing: false,
       });
-      this.declarations.push([]);
+      this.declared.push([]);
+      this.defined.push([]);
       this.keys.push(key);
       this.byKey.set(key, id);
     }
+    if (!this.byNode.has(node)) this.defined[id]!.push(node);
     this.declares(node, id);
     const made = this.items[id]!.kind;
     if (made === 'Function' || made === 'Type') this.holders.set(node, id);
@@ -94,7 +111,7 @@ export class Items {
   declares(node: ts.Node, item: ItemId): void {
     if (this.byNode.has(node)) return;
     this.byNode.set(node, item);
-    this.declarations[item]!.push(node);
+    this.declared[item]!.push(node);
   }
 
   /**
@@ -107,7 +124,7 @@ export class Items {
     this.items.forEach((item, id) => {
       const parent = item.parent === undefined ? undefined : this.items[item.parent];
       if (item.kind !== 'Function' || parent?.kind !== 'Type' || item.name.endsWith('::<constructor>')) return;
-      const first = this.declarations[id]![0];
+      const first = this.declared[id]![0];
       item.takesSelf = first !== undefined && !isStatic(first);
     });
     return this.items;
