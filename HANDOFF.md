@@ -1,12 +1,12 @@
 # deslop - handoff
 
-Context for the next agent. Read this first, then
-`deslop-spec/09-implementation-plan.md` (the plan; P0-P7 are done; P5 was
-changed, see "P5 results"; P5b and P6b added rule refinements the user
-approved). Published at https://github.com/curlydevil/deslop (tag
-`v0.1.0`); the skill is saved from a card (see "Next").
-This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
-each session.
+Context for whoever works on this next. **The project is complete**: every
+phase of `deslop-spec/09-implementation-plan.md` is done (P0-P7; P5 was
+changed, see "P5 results"; P5b and P6b are rule refinements the user
+approved), the tool is published at https://github.com/curlydevil/deslop
+(tag `v0.1.0`), and it is packaged as a Claude skill (`skill/`, see
+"Delivery"). This file lives at `cowork/deslop/HANDOFF.md` and describes
+the state as of Nov 30, 2026.
 
 ## What this is
 
@@ -14,8 +14,8 @@ A Node/TypeScript reimplementation of the architectural linter
 [deslop-please](https://github.com/deterministic-machines/deslop-please)
 (six lints: module-cycle, tangle, field-leak, shallow-module, wide-directory,
 long-file; "deep modules, narrow interfaces") for TS/JS projects, built on the
-TypeScript compiler API instead of SCIP. Goal: package it as a Claude skill
-(P7). The user (Denys) codes in JS/TS, wants short answers, and plain `-`
+TypeScript compiler API instead of SCIP, packaged as a Claude skill
+(`skill/`). The user (Denys) codes in JS/TS, wants short answers, and plain `-`
 instead of typographic dashes.
 
 ## Start here
@@ -29,8 +29,8 @@ instead of typographic dashes.
    `.git/index.lock` behind; remove it (after `pgrep git` shows nothing).
 3. `cd $HOME/mnt/cowork/deslop && rm -rf build && npm test && npm run lint`:
    132 tests green, `deslop: ok`. `npm run skill` builds the skill's runtime.
-4. Do "Next" (below). After each step, update this file, README (status
-   table, differences), and commit.
+4. Any change: update this file and README (status table, differences),
+   commit, and push from the Mac (`git push`; the VM has no GitHub key).
 
 Editing: either edit in place on the VM (`python3` read-modify-write in
 `device_bash`), or write a copy in the cloud workspace under
@@ -132,7 +132,7 @@ Also seen, all port parity:
   SCIP: without `node_modules`, `resume(n) { return this.getQueue(n).resume() }`
   is a forwarder (immich: 86 forwarders without deps, 60 with). With deps
   installed only two shallow counts moved; the findings were the same.
-  The skill (P7) should say so, or install deps first. Since P5b (a) the
+  The skill says so (`SKILL.md`, `references/limits.md`). Since P5b (a) the
   same goes for function-valued properties: `watchDir = watch` is a
   Function only when the checker can read `watch` (see "P5b results").
 - `new Sub()` of a class without its own constructor references the base
@@ -148,7 +148,7 @@ Fixed during P5: wide-directory and shallow-module locations for TS/JS
 is its declaring file as `mod.rs` is; a package's `src/index.ts` ranks with
 `src/lib.rs` in `moduleLocation`. In README's differences.
 
-Timings for P6: whole excalidraw monorepo 11 s (its biggest package, 96k
+Timings: whole excalidraw monorepo 11 s (its biggest package, 96k
 lines, 3.8 s); immich server 4.8 s, 14.9 s once its 1,015 packages are
 installed (types from deps make the checker do more).
 
@@ -202,7 +202,7 @@ diffed by `--update-allow` keys and text):
   pinned end to end by `if (get().held)` in the (c) test.
 - Timings unchanged (excalidraw 10.3 s, immich 4.5 s).
 
-How the re-run was done (reuse it for P6 and after any rule change):
+How the re-run was done (the way to re-check after any rule change):
 
 - Clone at the exact commit (short SHAs work this way; `--depth 1` gives
   only HEAD): `git clone -q --filter=blob:none --no-checkout <url> <dir> &&
@@ -222,7 +222,7 @@ How the re-run was done (reuse it for P6 and after any rule change):
 Seen while checking (a): with `@types/react` 19 installed,
 `const Ctx = React.createContext(..)` is a Function too, since React 19's
 `Context` type is a callable exotic component (as are `memo`, `lazy`,
-`forwardRef` results, which (a) meant to catch). See open questions.
+`forwardRef` results, which (a) meant to catch). Settled in decision 10.
 
 ## P6 results (Nov 30)
 
@@ -382,22 +382,23 @@ skill and an empty npm cache:
   for GitHub: 6 s to fetch and build, 3 s for the first run, same 4 ky
   findings.
 
-## Next
+## Delivery (Nov 30)
 
-Delivery (decision 11) is done (Nov 30):
+Decision 11. The repo `curlydevil/deslop` is public on GitHub: created in
+the built-in browser (the user signed in there), `main` and tag `v0.1.0`
+(`2f87bd1`) pushed from the VM with a temporary write deploy key that was
+deleted right after (user-approved). Later commits only touch this file.
+The remote is `git@github.com:curlydevil/deslop.git`.
 
-- The repo `curlydevil/deslop` was created public in the built-in browser
-  (the user signed in there), and `main` + `v0.1.0` pushed from the VM with
-  a temporary write deploy key, deleted right after (user-approved). The
-  remote is `git@github.com:curlydevil/deslop.git`; push from the Mac with
-  the user's own SSH key (the VM has none).
-- The fetch in `skill/SKILL.md` was run against GitHub in a fresh cloud
-  container: 5.5 s to clone and build, ky's 4 findings, SARIF's
-  `informationUri` is the repo.
-- The skill card was shown to the user (body = `skill/SKILL.md`).
+The skill reaches Claude in two ways:
 
-Ideas, none asked for: a CI workflow (tests, self-lint, `npm run skill`);
-a `--workspace` mode for cross-package findings (decision 1).
+- As an account skill, saved from a `propose_skills` card whose body is
+  `skill/SKILL.md`: on first use per machine it clones `v0.1.0` into
+  `~/.cache/deslop/v0.1.0` and runs `npm ci && npm run skill`. Checked
+  against GitHub in a fresh cloud container: 5.5 s to clone and build,
+  ky's 4 findings, SARIF's `informationUri` is the repo.
+- As a folder, for Claude Code on the Mac: a symlink of `skill/` into
+  `~/.claude/skills/deslop` after `npm run skill` (README, "The skill").
 
 Releasing a new version: README, "The skill".
 
@@ -589,8 +590,8 @@ Tests:
 
 ## Decisions the user confirmed
 
-1. One model per package (port parity); keep the builder able to take several
-   packages for a later `--workspace` mode.
+1. One model per package (port parity); the builder can take several
+   packages, so a cross-package mode stays possible.
 2. Port parity first, then fix its quirks one by one as tested diffs.
    Exception, accepted up front: plain-JS fields that only a constructor's
    `this.items = []` declares **are** seen (the port misses them), so the
@@ -629,7 +630,7 @@ Tests:
 
 ## Open questions for the user
 
-None (Nov 30). The last one asked is decision 11.
+None. Every question asked was answered (decisions 1-11).
 
 ## Watch-outs
 
