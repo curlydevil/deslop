@@ -2,8 +2,8 @@
 
 Context for the next agent. Read this first, then
 `deslop-spec/09-implementation-plan.md` (the plan; next is P7, the skill; P5
-was changed, see "P5 results", P5b added three rule refinements, and P6
-left two rule questions for the user, see "Open questions").
+was changed, see "P5 results"; P5b and P6b added rule refinements the user
+approved).
 This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
 each session.
 
@@ -27,8 +27,8 @@ instead of typographic dashes.
    `rm -rf build` needs it. Without it, a failed git command leaves
    `.git/index.lock` behind; remove it (after `pgrep git` shows nothing).
 3. `cd $HOME/mnt/cowork/deslop && rm -rf build && npm test && npm run lint`:
-   129 tests green, `deslop: ok`.
-4. Do "Next: P7" (below), after the open questions if the user answered them. After each step, update this file, README (status
+   132 tests green, `deslop: ok`.
+4. Do "Next: P7" (below). After each step, update this file, README (status
    table, differences), and commit.
 
 Editing: either edit in place on the VM (`python3` read-modify-write in
@@ -46,12 +46,12 @@ and `grep` the device copy after committing.
 | `deslop-spec/` | spec written from both: `README`, `01`-`08` spec, `09` plan |
 | `deslop/` | the implementation (git repo, branch `main`) |
 
-## State: P0-P6 done; P7 next
+## State: P0-P6b done; P7 next
 
 `git log --oneline` for the commits; one per phase, plus handoff updates.
 
 - `npm test` = build with `tsc6`, then `node --test` over `build/test/**/*.test.js`.
-  129 tests, all green, strict build clean. Source ~4,500 lines, tests ~2,950
+  132 tests, all green, strict build clean. Source ~4,500 lines, tests ~3,050
   (without fixtures).
 - `npm run lint` = deslop on its own source with `deslop.allow`. Keep it at
   exit 0: fix a new finding; allowlist one only if the user agrees.
@@ -66,6 +66,7 @@ and `grep` the device copy after committing.
 | P5 real-repo review (replaces the port comparison, decision 6) | done | 5 repos run; every finding classified; no bugs of ours found |
 | P5b rule refinements (a)-(c), approved Nov 30 | done | each with a test; the 3 P5 misfires gone; README differences |
 | P6 monorepos, edge cases, perf | done | monorepo fixture (TS part, since P4); timings below ("P6 results") |
+| P6b two refinements from P6, approved Nov 30 | done | each with a test; README differences |
 | **P7** skill | **next** | runs end to end on a sample repo from a clean install |
 
 Every TS/JS expectation of the port's `tests/languages.rs` now passes by key
@@ -266,11 +267,11 @@ the only change is excalidraw's new root warning (below).
   wrappers (port parity, checked in `from_scip/mod.rs`); `import = require`
   is an import of what `export =` exports; `paths` and `baseUrl` resolve
   (TS 6 deprecates `baseUrl` but still resolves through it); a JSX tag names
-  its component, its attributes the props they fill. **Anonymous default
-  exports make no item** (scip-typescript gives them no descriptor: port
-  parity), see open question 2.
-- `jsconfig.json` is not read (port parity: only `tsconfig.json`, else the
-  generated one); see open question 3.
+  its component, its attributes the props they fill. Anonymous default
+  exports made no item (scip-typescript gives them no descriptor: port
+  parity); changed in P6b (a).
+- `jsconfig.json` was not read (port parity: only `tsconfig.json`, else the
+  generated one); changed in P6b (b).
 - Performance (this VM, two runs each, so slower than P5's numbers):
   excalidraw 15.4 s -> 10.4 s, peak RSS 1.2 GB -> 0.8 GB; ky, rxjs,
   fastify, immich unchanged (single projects). Where `packages/excalidraw`'s
@@ -291,6 +292,36 @@ How the P6 re-run was done: repos in `$HOME/p6` (gone with the session),
 cloned as in "P5b results"; old build in `$HOME/old` from `git archive
 78052fd`. Scratch scripts live in `$HOME/scratch` with absolute imports of
 `<deslop>/build/src/...`: anything put in `build/` is wiped by `rm -rf build`.
+
+## P6b results (Nov 30)
+
+The user approved both (decision 9). One commit each, each a README
+difference and a test:
+
+- (a) `67e13a0`: a default export with no name of its own is an item
+  `default` (key `<path>/default().`, `#` or `.`, as a SCIP symbol would
+  be): `export default function () {}` a Function, `export default class
+  {}` a Type with its members, `export default <value>` (an
+  `ExportAssignment` that is not `export =` and not a plain name,
+  `isEntityName` in `items.ts`) a Function if `holdsFunction`, else a
+  Constant. `export default foo` stays an alias the checker follows to
+  `foo`. `wrappers.ts` reads `export default (x) => ..` as it reads
+  `const f = (x) => ..`. Tests: `model.test.ts` "a default export with no
+  name ...", `structure.test.ts` "a cycle through a default export ...".
+  Re-run (old = `0d5f995`): ky, rxjs, fastify, immich same keys;
+  excalidraw's components module-cycle grows 44 -> 66 modules, through
+  `App` importing `LayerUI`'s `export default React.memo(LayerUI,
+  areEqual)` while `LayerUI` imports `App`'s hooks (checked: real).
+  `export = <value>` and CommonJS `module.exports = function () {}` are
+  still no items (not asked; rare).
+- (b) `f3bb756`: with no `tsconfig.json`, `jsconfig.json` is read, with
+  `{ allowJs: true, jsx: preserve }` under its own options (tsserver
+  defaults by the file's name too; `maxNodeModuleJsDepth` left at 0).
+  Referenced configs get the same defaults when named `jsconfig.json`.
+  "read none" names the config (`Compiled.configName`). Detection is
+  unchanged: a `jsconfig.json` alone starts no project (spec 8.2). Test:
+  `structure.test.ts` "with no tsconfig.json, a jsconfig.json's ...". No
+  P5 repo has one.
 
 ## Next: P7 (plan 09)
 
@@ -435,7 +466,7 @@ functions compute `+ 1` to keep their tangle.
 | `cli/args.ts`, `cli/run.ts`, `cli/main.ts` | args, run flow (merges projects, scope per project), bin entry |
 | `frontend/project.ts` | the seam: `Language`, `Project { language, describe(), model() }`, `Loader`, `Unreadable` |
 | `frontend/ts/detect.ts` | 8.2: projects, skips, generated files, loose project, errors |
-| `frontend/ts/compiler.ts` | the only importer of `@typescript/typescript6`; exports `ts`; `Parsed` (the run's SourceFile cache); `Compiled` = the project's Programs (one per config, references followed) + every checker question (`declarationsAt`, `shorthandValue`, `propertiesNamed`, `meaningAt`, `holdsFunction`, `inLibrary`, `constructorCalled`), each asked of the part owning the node's file |
+| `frontend/ts/compiler.ts` | the only importer of `@typescript/typescript6`; exports `ts`; `Parsed` (the run's SourceFile cache); `Compiled` = the project's Programs (`tsconfig.json`, else `jsconfig.json`, else generated; one per config, references followed) + every checker question (`declarationsAt`, `shorthandValue`, `propertiesNamed`, `meaningAt`, `holdsFunction`, `inLibrary`, `constructorCalled`), each asked of the part owning the node's file |
 | `frontend/ts/modules.ts` | 8.5: `packageName`, `modulePath`, `lineCount` (Rust's `lines()`) |
 | `frontend/ts/items.ts` | 8.6: `Items` (`of`, `holderAt`, `name`, `kind`, `declarations`, `definitions`, `finish()` sets `takesSelf` and hands the items over), `collectItems` |
 | `frontend/ts/references.ts` | 8.7: `collectReferences` (references + name nodes), `isAssigned`, `isDefinition` |
@@ -522,29 +553,16 @@ Tests:
    "P5b results". Deliberate diffs from the port. (a) covers consts and JS
    `this.x = ..` too: initialized to a function is a function.
 8. P4's deliberate diffs (Nov 30): all confirmed, as none misfired in P5.
+9. P6b (Nov 30): anonymous default exports are an item `default`;
+   `jsconfig.json` is read when there is no `tsconfig.json`. Done, see
+   "P6b results".
+10. (a) and React 19 (Nov 30): keep the rule as stated, callable is a
+    function, so `const Ctx = React.createContext(..)` is a Function once
+    `@types/react` 19 is installed. No special case for exotic components.
 
 ## Open questions for the user
 
-1. (a) makes `const Ctx = React.createContext(..)` a Function once
-   `@types/react` 19 is installed (a callable exotic component by its
-   type). Keep (the rule as stated: callable is a function), or treat
-   values whose only call signature comes from an exotic component as
-   Constants/Fields while keeping `memo`/`forwardRef`/`lazy` as Functions?
-   Asked Nov 30; not yet answered.
-2. Default exports with no name of their own (P6): `export default function
-   () {}`, `export default class {}`, and `export default <expression>`
-   (`memo(Foo)`, `connect(..)(Comp)`, `defineComponent({..})`, `{ .. }`)
-   make no item, as in the port (scip-typescript gives them no symbol). So
-   `import X from "./x"` ties nothing to `x`, and a cycle through one is
-   missed (seen in a probe: `named.ts` <-> `anon.ts`, no report). Proposed
-   refinement: such a default export is an item named `default` (Function
-   if it holds a function by (a), Type for a class, else Constant). A
-   deliberate diff, like P5b; not done. Asked Nov 30.
-3. `jsconfig.json` (P6): not read, as in the port, so a JavaScript
-   project's `paths`/`baseUrl` aliases (Next.js, CRA) do not resolve and
-   the ties through them are missed. Proposed: read `jsconfig.json` when
-   there is no `tsconfig.json`, with `allowJs` on. A deliberate diff; not
-   done. Asked Nov 30.
+None (Nov 30). The three asked so far are decisions 9 and 10.
 
 ## Watch-outs
 
