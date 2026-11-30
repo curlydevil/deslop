@@ -1,8 +1,9 @@
 # deslop - handoff
 
 Context for the next agent. Read this first, then
-`deslop-spec/09-implementation-plan.md` (the plan; P6 is next; P5 was
-changed, see "P5 results").
+`deslop-spec/09-implementation-plan.md` (the plan; next are the three rule
+refinements the user approved after P5, then P6; P5 was changed, see
+"P5 results").
 This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
 each session.
 
@@ -27,7 +28,9 @@ instead of typographic dashes.
    `.git/index.lock` behind; remove it (after `pgrep git` shows nothing).
 3. `cd $HOME/mnt/cowork/deslop && rm -rf build && npm test && npm run lint`:
    121 tests green, `deslop: ok`.
-4. Do P6. Then update this file, README's status table, and commit.
+4. Do "Next: rule refinements" (below), one commit each or together; then
+   P6. After each, update this file, README (status table, differences),
+   and commit.
 
 Editing: either edit in place on the VM (`python3` read-modify-write in
 `device_bash`), or write a copy in the cloud workspace under
@@ -44,7 +47,7 @@ and `grep` the device copy after committing.
 | `deslop-spec/` | spec written from both: `README`, `01`-`08` spec, `09` plan |
 | `deslop/` | the implementation (git repo, branch `main`) |
 
-## State: P0-P5 done, P6 next
+## State: P0-P5 done; refinements (a)-(c), then P6
 
 `git log --oneline` for the commits; one per phase, plus handoff updates.
 
@@ -62,7 +65,8 @@ and `grep` the device copy after committing.
 | P3 TS frontend I: projects, Program, module tree, items, references | done | `ts_module_cycle` (5), `ts_tangle` (6), `ts_small_types`, `js_module_cycle`, layout padding |
 | P4 TS frontend II: access, scalars/data, wrappers | done | `ts_field_leak` (10), `ts_shallow` (4), `ts_clean` exit 0, both inline cases, `js_field_leak` (3), monorepo TS part |
 | P5 real-repo review (replaces the port comparison, decision 6) | done | 5 repos run; every finding classified; no bugs of ours found |
-| **P6** monorepos, edge cases, perf | **next** | monorepo fixture (TS part); a timing on a big repo (first timings below) |
+| **P5b** rule refinements (a)-(c), approved Nov 30 | **next** | each with a test; the 3 P5 misfires gone; README differences |
+| P6 monorepos, edge cases, perf | | monorepo fixture (TS part); a timing on a big repo (first timings below) |
 | P7 skill | | runs end to end on a sample repo from a clean install |
 
 Every TS/JS expectation of the port's `tests/languages.rs` now passes by key
@@ -144,6 +148,54 @@ is its declaring file as `mod.rs` is; a package's `src/index.ts` ranks with
 Timings for P6: whole excalidraw monorepo 11 s (its biggest package, 96k
 lines, 3.8 s); immich server 4.8 s, 14.9 s once its 1,015 packages are
 installed (types from deps make the checker do more).
+
+## Next: rule refinements (approved by the user, Nov 30)
+
+The three false alarms P5 found come from rules copied from the port. The
+user approved changing all three (decision 7). Each is a diff from the port:
+add a test (a `written()` project in `test/frontend/`, or a case in
+`access.test.ts`), a line in README's differences, and re-run the P5 repos
+if they are still around (they are not after the session: re-clone, see the
+P5 table for commits) to see the misfires go and nothing new appear.
+
+(a) **A property holding a function made any way is a Function.** Today
+`holdsFunction()` (`items.ts`, used for class properties, module consts and
+JS `this.x = ..`) only takes an arrow or function expression written in
+place, so `watchDir = watch` and `paste = withBatchedUpdates(async () => ..)`
+are Fields, and calling them from outside is a field-leak. Change, for
+**class properties** (`classMembers`): no type annotation, an initializer,
+and the checker's type of the initializer has call signatures (not just
+construct signatures: a class value stays a Field) -> Function. Keep a
+property with only a function **type** (`onChange?: (v) => void`, or
+annotated `p: Handler = make()`) a Field: a slot others fill (spec 8.6).
+`collectItems` already has `compiled`; add the question to `Compiled`
+(`compiler.ts` is the only `ts` importer). Effects to check: such a
+Function has no body for `wrappers.ts` (`definitionOf` returns undefined:
+fine, it is no wrapper), it becomes a holder of the references in its
+initializer, `takesSelf` unless `static`, and shallow-module counts it.
+Module-level consts (`const f = withX(..)`) were not part of the approval:
+leave them Constants unless the user says otherwise.
+
+(b) **A field only tested or compared is read.** `after()` in `access.ts`
+returns Use for everything but writes, so `if (q.items)`, `!q.items`,
+`q.items ? a : b`, `q.items === x`, `q.items == null` are leaks when the
+field is no scalar. Make them Read: the value (past `!`/`?.`/parentheses)
+is the condition of `if`/`while`/`do`/`for`/`?:`, the operand of `!`,
+`typeof`, either side of `===`, `!==`, `==`, `!=`, `<`, `>`, `<=`, `>=`,
+or the left of `instanceof`; and the left of `&&`/`||`/`??` only when that
+whole expression is itself in one of those places (`q.items || []` hands the
+value on: still a Use). It applies to what a call gives too
+(`if (q.getItems())`), since `judge` runs `after()` past a call.
+
+(c) **`Readonly<{ .. }>` in an alias has the alias's fields.** In
+`items.ts`'s `TypeAliasDeclaration` branch only a direct `TypeLiteralNode`
+gives members. Also take `type X = Readonly<{ .. }>`: a `TypeReference`
+named `Readonly` with one type-literal argument, checked to be the lib's
+(`Compiled` can tell: its declaration is in a default lib file). Members
+are named as the direct case's (`X::shift`, prefix `typeLiteral:`), with
+`deeper()`. `types.ts` then sees `shift: boolean` as a scalar, so
+`get().shift` copies. Only `Readonly` was approved (not `Partial`,
+`Required`, intersections).
 
 ## How P3 works
 
@@ -350,19 +402,16 @@ Tests:
    findings on real repos. The product needs only Node and
    `@typescript/typescript6`; never add Rust, the port or `scip-typescript`
    to it.
+7. Rule refinements (a), (b), (c) from P5 (Nov 30): approved, see "Next:
+   rule refinements". Deliberate diffs from the port.
 
 ## Open questions for the user
 
 - **P4's deliberate diffs** (above): the user chose "decide after P5". None
   of them misfired in P5; the `#private` one made a good finding. Propose
   keeping them all.
-- **Rule refinements P5 suggests** (each a diff from the port; ask before
-  doing any, decision 2): (a) a property whose initializer's type is
-  callable is a Function, not a Field (`watchDir = watch`,
-  `x = withBatchedUpdates(() => ..)`); (b) a field only tested for truth or
-  compared (`if (q.items)`, `!q.items`, `q.items === x`) is read, not used;
-  (c) members of `Readonly<{ .. }>` in an alias are the alias's fields, as
-  a direct type literal's are.
+- Module-level consts holding a function made by a call
+  (`const f = withX(..)`): a Function too, like (a)? Not asked yet.
 
 ## Watch-outs
 
