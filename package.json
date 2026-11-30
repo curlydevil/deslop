@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "description": "Architectural linter for TypeScript and JavaScript: deep modules, narrow interfaces.",
   "license": "MIT",
+  "homepage": "https://github.com/curlydevil/deslop",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/curlydevil/deslop.git"
+  },
   "type": "module",
   "private": true,
   "engines": {

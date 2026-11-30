@@ -56,6 +56,14 @@ install fails there, into a copy in `~/.cache/deslop-skill/<hash>`
 clean. To use it with Claude Code on this machine:
 `ln -s "$PWD/skill" ~/.claude/skills/deslop`.
 
+Saved as an account skill, `SKILL.md` is all Claude gets, so it fetches the
+tool: it clones tag `v<version>` of https://github.com/curlydevil/deslop into
+`~/.cache/deslop/v<version>` and runs `npm ci && npm run skill` there (about
+ten seconds, once per machine). To release: bump `version` in
+`package.json` and the tag in `skill/SKILL.md` (two places), commit,
+`git tag v<version> && git push origin main --tags`, then save the new
+`SKILL.md` as the skill again.
+
 ## Layout
 
 ```

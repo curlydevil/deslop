@@ -29,12 +29,12 @@ missed. Both are in the tool's folder (below).
 
 When this skill's directory has `scripts/deslop.mjs` and `references/`
 (installed as a folder), that is the tool's folder. Otherwise fetch it,
-once per machine (about half a minute; needs git, Node 22+, npm and
+once per machine (about ten seconds; needs git, Node 22+, npm and
 github.com):
 
 ```bash
 D="${XDG_CACHE_HOME:-$HOME/.cache}/deslop/v0.1.0"
-[ -f "$D/skill/dist/build/src/cli/main.js" ] || { rm -rf "$D" && git clone -q --depth 1 --branch v0.1.0 https://github.com/__OWNER__/deslop "$D" && (cd "$D" && npm ci --no-audit --no-fund --loglevel=error && npm run -s skill) >&2; }
+[ -f "$D/skill/dist/build/src/cli/main.js" ] || { rm -rf "$D" && git -c advice.detachedHead=false clone -q --depth 1 --branch v0.1.0 https://github.com/curlydevil/deslop "$D" && (cd "$D" && export npm_config_update_notifier=false && npm ci --no-audit --no-fund --loglevel=error && npm run -s skill) >&2; }
 ```
 
 The tool's folder is then `$D/skill`. Shell variables may not survive

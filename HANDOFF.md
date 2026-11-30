@@ -3,7 +3,8 @@
 Context for the next agent. Read this first, then
 `deslop-spec/09-implementation-plan.md` (the plan; P0-P7 are done; P5 was
 changed, see "P5 results"; P5b and P6b added rule refinements the user
-approved). What is left: how the skill reaches the user (see "Next").
+approved). What is left: the user pushes the repo to GitHub, then the
+skill is checked from there and saved (see "Next").
 This file lives at `cowork/deslop/HANDOFF.md`; keep it current at the end of
 each session.
 
@@ -46,7 +47,7 @@ and `grep` the device copy after committing.
 | `deslop-spec/` | spec written from both: `README`, `01`-`08` spec, `09` plan |
 | `deslop/` | the implementation (git repo, branch `main`) |
 
-## State: P0-P7 done; delivery of the skill open
+## State: P0-P7 done; delivery: push to GitHub, then save the skill
 
 `git log --oneline` for the commits; one per phase, plus handoff updates.
 
@@ -375,14 +376,28 @@ skill and an empty npm cache:
   found and fixed on the way: `cpSync` kept read-only modes in the cache
   copy (now files are written fresh), and a failed in-place install was
   retried, with npm's errors, on every run.
+- Saved alone (decision 11), `SKILL.md` fetches the tool: clone tag
+  `v0.1.0` into `~/.cache/deslop/v0.1.0`, `npm ci && npm run skill`.
+  Tested in the cloud container from a git bundle of the repo standing in
+  for GitHub: 6 s to fetch and build, 3 s for the first run, same 4 ky
+  findings.
 
 ## Next
 
-Delivery of the skill: the user's call (see "Open questions"). The
-`propose_skills` card saves only a `SKILL.md`, but this skill needs its
-folder (`dist/`, `references/`, `scripts/`) beside it. Whatever route is
-chosen, rebuild with `npm run skill` first; `skill/dist/` must exist in what
-is delivered.
+Delivery (decision 11): a public GitHub repo, `curlydevil/deslop`.
+
+1. The user creates the empty public repo and pushes `main` and tag
+   `v0.1.0` (`git remote add origin https://github.com/curlydevil/deslop.git
+   && git push -u origin main --tags`). Not done from here: no GitHub
+   account is linked to these sessions, and publishing is the user's step.
+2. Check the fetch from GitHub itself: in a fresh cloud container, run the
+   two lines under "Getting the tool" in `skill/SKILL.md`, then the
+   launcher on ky (4 findings).
+3. The user saves the skill from the `propose_skills` card (its body is
+   `skill/SKILL.md`). For Claude Code on the Mac, a symlink works too
+   (README, "The skill").
+
+Releasing a new version: README, "The skill".
 
 ## How P3 works
 
@@ -602,12 +617,17 @@ Tests:
 10. (a) and React 19 (Nov 30): keep the rule as stated, callable is a
     function, so `const Ctx = React.createContext(..)` is a Function once
     `@types/react` 19 is installed. No special case for exotic components.
+11. Delivery (Nov 30): a public GitHub repo; owner `curlydevil`, name
+    `deslop` (assumed: the user didn't answer the name question). The
+    account-skill card holds only `SKILL.md`, so it fetches the tool from
+    the tag; installed as a folder it uses its own `scripts/` and
+    `references/`. MIT `LICENSE` (Denys Berzoy) added; `homepage` and
+    `repository` in `package.json` (SARIF's `informationUri` now says the
+    repo).
 
 ## Open questions for the user
 
-- (Nov 30) How the skill reaches Claude: the account-skill card holds only
-  `SKILL.md`, and the skill needs its runtime folder. Asked after P7; see
-  the answer in decision 11 once given.
+None (Nov 30). The last one asked is decision 11.
 
 ## Watch-outs
 
